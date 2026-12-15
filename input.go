@@ -106,6 +106,14 @@ func SensitiveInput(value *ui.Signal[string], opts ...InputOptions) ui.Element {
 // holds the icon, prefix, the unstyled text input and suffix, and trailing
 // controls that end builds. It returns the text input.
 func inputBox(value *ui.Signal[string], o InputOptions, multiline bool, password func() bool, end ...func(m inputMetrics)) ui.Element {
+	return inputBoxParts(value, o, multiline, password, nil, func() {
+		for _, f := range end {
+			f(inputSize(tok(), o.Size))
+		}
+	})
+}
+
+func inputBoxParts(value *ui.Signal[string], o InputOptions, multiline bool, password func() bool, leading, trailing func()) ui.Element {
 	k := tok()
 	m := inputSize(k, o.Size)
 	box := ui.Row().Style(style.Radius(m.radius), style.Background(k.Control), style.TextColor(k.TextDefault), style.FontSize(m.font), style.Gap(m.gap), style.Padding(0, m.px, 0, m.px), style.Cursor(style.CursorText))
@@ -116,6 +124,9 @@ func inputBox(value *ui.Signal[string], o InputOptions, multiline bool, password
 	}
 	var input ui.Element
 	box.Children(func() {
+		if leading != nil {
+			leading()
+		}
 		if o.Icon != nil {
 			icon(o.Icon, m.icon).Style(style.TextColor(k.TextSubtle))
 		}
@@ -156,8 +167,8 @@ func inputBox(value *ui.Signal[string], o InputOptions, multiline bool, password
 		if o.Suffix != "" {
 			ui.Text(o.Suffix).Style(style.SingleLine(true), style.TextColor(k.TextSubtle)).Unselectable()
 		}
-		for _, f := range end {
-			f(m)
+		if trailing != nil {
+			trailing()
 		}
 	})
 	// A click on the padding, the icon or the addons edits too.
@@ -176,7 +187,7 @@ func inputBox(value *ui.Signal[string], o InputOptions, multiline bool, password
 		box.Style(style.Background(k.Recessed))
 	}
 	if o.Disabled {
-		box.Style(ui.LiveOpacity(0.5)).Style(style.Cursor(style.CursorNotAllowed)).Style(style.TextColor(k.TextInactive))
+		box.Disabled(true).Style(ui.LiveOpacity(0.5)).Style(style.Cursor(style.CursorNotAllowed)).Style(style.TextColor(k.TextInactive))
 	}
 	return input
 }

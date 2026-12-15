@@ -21,6 +21,7 @@ type page struct {
 // gallery holds the state of every demonstration, which the components
 // edit through signals.
 type gallery struct {
+	newToasts                 kumo.ToastManager
 	pages                     []page
 	setAppearance             func(int)
 	current                   *ui.Signal[int]
@@ -80,6 +81,9 @@ func newGallery() *gallery {
 		{"卡片 LayerCard", phosphor.Cards, "布局", (*gallery).cards},
 		{"表格 Table", phosphor.Table, "布局", (*gallery).tables},
 		{"代码 Code", phosphor.Code, "布局", (*gallery).code},
+		{"进阶表单", phosphor.Textbox, "新增组件", (*gallery).advancedForms},
+		{"进阶导航", phosphor.Path, "新增组件", (*gallery).advancedNavigation},
+		{"进阶展示", phosphor.ChartBar, "新增组件", (*gallery).advancedDisplay},
 	}
 	return g
 }
@@ -88,7 +92,7 @@ func (g *gallery) view() {
 	theme.Apply()
 	theme.Follow(func() {
 		k := theme.Of()
-		kumo.Toaster()
+		kumo.Toaster(&g.newToasts)
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(k.Canvas)).Children(func() {
 			g.sidebar()
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill)).Children(func() {

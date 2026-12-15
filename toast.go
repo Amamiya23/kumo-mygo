@@ -5,6 +5,8 @@ import (
 	"github.com/amigoer/kumo-mygo/icons/phosphor/fill"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"strconv"
+	"time"
 )
 
 // Toast kinds, the Type of a ui.Toast, which color its icon, title and
@@ -26,6 +28,59 @@ func Notify(title, description, kind string) string {
 	return c.AddToast(ui.Toast{Title: title, Description: description, Type: kind})
 }
 
+// ToastAction is one action on a native toast. Primary uses the filled
+// variant; the default is the outlined secondary action.
+type ToastAction struct {
+	Label   string
+	Primary bool
+	Size    Size
+	OnClick func()
+}
+
+// ToastOptions supplies a toast body, lifetime and actions. As in MyGo,
+// zero timeout uses the default duration; a negative timeout is persistent.
+type ToastOptions struct {
+	Title, Description, Kind string
+	Timeout                  time.Duration
+	Actions                  []ToastAction
+	OnClose                  func()
+}
+
+// ToastManager attaches Kumo actions to the native toaster. Use one manager
+// per window, keep it outside theme.Follow, and pass it to Toaster.
+type ToastManager struct {
+	next    uint64
+	actions map[string][]ToastAction
+}
+
+// Show adds a toast and returns the ID accepted by ui.Current().CloseToast.
+func (m *ToastManager) Show(o ToastOptions) string {
+	m.next++
+	id := "kumo-action-" + strconv.FormatUint(m.next, 10)
+	t := ui.Toast{ID: id, Title: o.Title, Description: o.Description, Type: o.Kind, Timeout: o.Timeout}
+	if m.actions == nil {
+		m.actions = make(map[string][]ToastAction)
+	}
+	var actions []ToastAction
+	for _, a := range o.Actions {
+		if a.Label != "" {
+			actions = append(actions, a)
+		}
+	}
+	if len(actions) > 0 {
+		m.actions[id] = actions
+		// If the caller did not install our viewport, keep the first action usable.
+		t.Action, t.OnAction = actions[0].Label, actions[0].OnClick
+	}
+	t.OnClose = func() {
+		delete(m.actions, id)
+		if o.OnClose != nil {
+			o.OnClose()
+		}
+	}
+	return ui.Current().AddToast(t)
+}
+
 var toastMotion = fadeMotion(1, 40)
 
 // Toaster draws the window's toasts in Kumo's look, in place of MyGo's:
@@ -33,7 +88,8 @@ var toastMotion = fadeMotion(1, 40)
 // card of the base fill, rounded 12 DIPs, ringed in the color of its kind.
 // Call it once in the root view, wherever; add toasts with Notify or
 // c.AddToast.
-func Toaster() {
+func Toaster(managers ...*ToastManager) {
+	manager := first(managers)
 	c := ui.Current()
 	k := tok()
 	width := c.Size()
@@ -89,15 +145,48 @@ func Toaster() {
 					}
 				})
 			})
-			if t.Action != "" {
-				ui.Row().Style(style.Gap(8), style.Margin(8, 0, 4, 0)).Children(func() {
-					a := part.ActionButton().Label(t.Action)
-					StyleButton(a, ButtonOptions{Size: SizeSM})
-					if ic != nil {
-						a.Style(style.TextColor(accent), style.Background(style.Transparent), style.Hover(style.Background(accent.Alpha(.08))))
-						ring(a, 1, accent.Alpha(.5))
+			var actions []ToastAction
+			managed := false
+			if manager != nil {
+				actions, managed = manager.actions[t.ID]
+			}
+			if !managed && t.Action != "" {
+				actions = []ToastAction{{Label: t.Action, Size: SizeSM}}
+			}
+			if len(actions) > 0 {
+				ui.Row().Style(style.Gap(8), style.Margin(8, 0, 4, 0), style.Wrap(true)).Children(func() {
+					for _, action := range actions {
+						size := action.Size
+						if size == SizeBase {
+							size = SizeSM
+						}
+						variant := ButtonSecondary
+						if action.Primary {
+							variant = ButtonPrimary
+						}
+						a := part.ActionButton().Label(action.Label)
+						StyleButton(a, ButtonOptions{Size: size, Variant: variant})
+						if ic != nil {
+							if action.Primary {
+								a.Style(ui.GradientFill(ui.LinearGradient{From: accent, To: accent}), style.Background(accent), style.TextColor(k.Base),
+									style.Hover(ui.GradientFill(ui.LinearGradient{From: accent.Mix(k.TextDefault, .1), To: accent}), style.Background(accent)),
+									style.Pressed(ui.GradientFill(ui.LinearGradient{From: accent, To: accent.Mix(k.TextDefault, .1)})))
+								ring(a, 1, accent)
+							} else {
+								a.Style(style.TextColor(accent), style.Background(style.Transparent), style.Hover(style.Background(accent.Alpha(.08))))
+								ring(a, 1, accent.Alpha(.5))
+							}
+						}
+						a.Children(func() { ui.Text(action.Label).Style(style.SingleLine(true)) })
+						if managed {
+							a.OnClick(func() {
+								part.Dismiss()
+								if action.OnClick != nil {
+									action.OnClick()
+								}
+							})
+						}
 					}
-					a.Children(func() { ui.Text(t.Action).Style(style.SingleLine(true)) })
 				})
 			}
 			xc := k.TextSubtle

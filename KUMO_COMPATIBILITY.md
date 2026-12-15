@@ -23,6 +23,6 @@
 - **ButtonGroup** 在下一个按钮禁用时裁去重复分隔线，处理 RTL 和焦点环。
 - **Tabs** 的 segmented 指示器充满轨道高度；`TabsItems` 支持禁用项，键盘导航遵守 MyGo 原生行为。
 - **DropdownMenu** 默认对齐触发按钮的逻辑末端。
-- **Toast** 同步标题、描述、内边距和状态操作按钮颜色。原生 Toast 保留 MyGo 的单操作接口。
+- **Toast** 同步标题、描述、内边距和状态操作按钮颜色。原生 Toast 保留 MyGo 的单操作接口，扩展的 ToastManager 支持多项操作。
 
-浏览器专用属性（DOM、CSS、Base UI 表单提交和 HTML 焦点属性）不在移植范围内，也没有新增此前未移植的完整组件目录。Kumo Web 将 Dialog 标为弃用；这里保留使用 MyGo 基座的原生 Dialog。
+浏览器专用属性（DOM、CSS、Base UI 表单提交和 HTML 焦点属性）不在移植范围内，不同原生实现的覆盖范围见 [组件覆盖表](COMPONENT_COVERAGE.md)。Kumo Web 将 Dialog 标为弃用；这里保留使用 MyGo 基座的原生 Dialog。

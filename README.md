@@ -102,7 +102,7 @@ go tool mygo build                       # 打包 .app / 安装包（读取 mygo
 | ClipboardText | `ClipboardText` | |
 | Sidebar | `Sidebar`、`SidebarGroup`、`SidebarItem`、`SidebarTrigger` | 可折叠到图标栏 |
 
-尚未移植：Combobox、TagInput、DatePicker / DateRangePicker、CommandPalette、MenuBar、Toolbar、Grid、Chart、Flow 等。MyGo 本身已有 Combobox、Calendar、Chart 的无样式基座，可以按同样方式补上。
+新版进一步加入 Combobox、Autocomplete、TagInput、DatePicker、LayerDialog、Toolbar、CommandPalette、Grid、TableOfContents、InlineCopyText、CloudflareLogo、时间序列图和 Flow。**按 Kumo 2.21.0 的 49 个组件族计算，48 个有原生入口或兼容别名，不代表功能完全相同。** 完整清单和差异见 [组件覆盖表](COMPONENT_COVERAGE.md)。
 
 ## 设计约定
 
