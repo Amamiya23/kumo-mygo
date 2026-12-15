@@ -3,6 +3,7 @@ package kumo
 import (
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
 	"github.com/amigoer/kumo-mygo/theme"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,17 +29,17 @@ type LinkOptions struct {
 
 // Link creates a text that opens url when clicked, styled as Kumo's Link.
 // A url without a scheme goes to a page of the window's Router, as MyGo's
-// Link does. With an empty url, it only reports Clicked.
-func Link(c *ui.Context, label, url string, opts ...LinkOptions) ui.Element {
+// Link does. With an empty url, use OnClick to supply an action.
+func Link(label, url string, opts ...LinkOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
+	k := tok()
 	// A text element cannot hold the arrow, so the text and the arrow are
 	// a row.
 	if o.External && url != "" {
-		r := ui.Row(c).Gap(3).AlignItems(ui.Center)
+		r := ui.Row().Style(style.Gap(3), style.Align(style.Center))
 		r.Children(func() {
-			styleLink(ui.Link(c, label, url), o, k)
-			icon(c, phosphor.ArrowSquareOut, 14)
+			styleLink(ui.Link(label, url), o, k)
+			icon(phosphor.ArrowSquareOut, 14)
 		})
 		return r
 	}
@@ -47,16 +48,16 @@ func Link(c *ui.Context, label, url string, opts ...LinkOptions) ui.Element {
 	custom := url == ""
 	var l ui.Element
 	if custom {
-		l = ui.ButtonBase(c).Role(ui.RoleLink).Label(label)
+		l = ui.ButtonBase().Role(ui.RoleLink).Label(label)
 	} else {
-		l = ui.Link(c, label, url)
+		l = ui.Link(label, url)
 	}
 	styleLink(l, o, k)
 	if custom {
-		l.Gap(3).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label)
+		l.Style(style.Gap(3)).Style(style.Align(style.Center)).Children(func() {
+			ui.Text(label)
 			if o.External {
-				icon(c, phosphor.ArrowSquareOut, 14)
+				icon(phosphor.ArrowSquareOut, 14)
 			}
 		})
 	}
@@ -64,28 +65,13 @@ func Link(c *ui.Context, label, url string, opts ...LinkOptions) ui.Element {
 }
 
 func styleLink(l ui.Element, o LinkOptions, k *theme.Tokens) {
-	hover := l.Hovered()
+	l.Style(style.Cursor(style.CursorPointer))
 	switch o.Variant {
 	case LinkCurrent:
-		l.Underline().DecorationThickness(1)
-		if hover {
-			l.DecorationColor(k.TextDefault)
-		} else {
-			l.DecorationColor(k.TextDefault.Alpha(0.35))
-		}
+		l.Style(style.Underline(true), style.DecorationThickness(1), style.DecorationColor(k.TextDefault.Alpha(.35)), style.Hover(style.DecorationColor(k.TextDefault)))
 	case LinkPlain:
-		col := k.TextLink
-		if hover {
-			col = col.Alpha(0.7)
-		}
-		l.TextColor(col)
+		l.Style(style.TextColor(k.TextLink), style.Hover(style.TextColor(k.TextLink.Alpha(.7))))
 	default:
-		l.TextColor(k.TextLink).Underline().DecorationThickness(1)
-		if hover {
-			l.DecorationColor(k.TextLink)
-		} else {
-			l.DecorationColor(k.TextLink.Alpha(0.35))
-		}
+		l.Style(style.TextColor(k.TextLink), style.Underline(true), style.DecorationThickness(1), style.DecorationColor(k.TextLink.Alpha(.35)), style.Hover(style.DecorationColor(k.TextLink)))
 	}
-	l.Cursor(ui.CursorPointer)
 }

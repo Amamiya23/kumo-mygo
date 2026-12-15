@@ -3,6 +3,7 @@ package kumo
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,7 +13,7 @@ type SidebarOptions struct {
 	Width float32
 	// Collapsed, when set and true, narrows the sidebar to its items'
 	// icons, 57 DIPs; SidebarTrigger toggles it.
-	Collapsed *bool
+	Collapsed *ui.Signal[bool]
 	// Header builds the strip at the top, 58 DIPs high, as a logo and a
 	// SidebarTrigger; Footer the strip at the bottom, 48 DIPs high.
 	Header, Footer func()
@@ -27,40 +28,31 @@ const sidebarSlide = 200 * time.Millisecond
 // fill with a rule on its end side, a header, the groups and items body
 // builds, scrolling, and a footer. Put it first in a row with the page
 // beside it Growing.
-func Sidebar(c *ui.Context, o SidebarOptions, body func()) ui.Element {
-	k := tok(c)
+func Sidebar(o SidebarOptions, body func()) ui.Element {
+	k := tok()
 	w := o.Width
 	if w <= 0 {
 		w = 260
 	}
-	collapsed := o.Collapsed != nil && *o.Collapsed
-	target := w
-	if collapsed {
-		target = 57
+	side := ui.Column().Style(style.Height(style.Fill), style.NoShrink(true), style.Background(k.Base), style.TextColor(k.TextDefault), style.Overflow(style.Clip), style.Width(w), ui.Animate(&ui.Transition{Size: true, Animation: ui.Animation{Duration: sidebarSlide, Ease: ui.EaseOut}}))
+	if o.Collapsed != nil {
+		side.Style(style.When(o.Collapsed, style.Width(57)))
 	}
-	side := ui.Column(c).FillHeight().Shrink(0).Background(k.Base).TextColor(k.TextDefault).Clip()
-	width := side.Animate("width", target, sidebarSlide)
-	if c.Preferences().ReduceMotion {
-		width = target
-	}
-	side.Width(width)
 	if o.Floating {
-		side.Margin(8).Radius(12).Border(1, k.Line)
+		side.Style(style.Margin(8)).Style(style.Radius(12)).Style(style.BorderWidth(1), style.BorderColor(k.Line))
 		shadowFloat(side, k)
 	} else {
-		side.BorderWidth(0, 1, 0, 0).BorderColor(k.Line)
+		side.Style(style.BorderWidth(0, 1, 0, 0)).Style(style.BorderColor(k.Line))
 	}
 	side.Children(func() {
 		if o.Header != nil {
-			ui.Row(c).Height(58).Shrink(0).Gap(4).PaddingX(12).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(k.Line).Children(o.Header)
+			ui.Row().Style(style.Height(58), style.NoShrink(true), style.Gap(4), style.Padding(0, 12, 0, 12), style.Align(style.Center), style.BorderColor(k.Line), style.BorderWidth(0, 0, 1, 0)).Children(o.Header)
 		}
-		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			ui.Column(c).Gap(16).Padding(12, 8).Children(body)
+		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
+			ui.Column().Style(style.Gap(16), style.Padding(12, 8)).Children(body)
 		})
 		if o.Footer != nil {
-			ui.Row(c).Height(48).Shrink(0).Gap(16).PaddingX(12).AlignItems(ui.Center).
-				BorderWidth(1, 0, 0, 0).BorderColor(k.Line).Children(o.Footer)
+			ui.Row().Style(style.Height(48), style.NoShrink(true), style.Gap(16), style.Padding(0, 12, 0, 12), style.Align(style.Center), style.BorderColor(k.Line), style.BorderWidth(1, 0, 0, 0)).Children(o.Footer)
 		}
 	})
 	return side
@@ -69,16 +61,15 @@ func Sidebar(c *ui.Context, o SidebarOptions, body func()) ui.Element {
 // SidebarGroup lays out items under a label, as Kumo's Sidebar.Group with
 // its GroupLabel: small medium-weight subtle text above a column of items.
 // While the sidebar is collapsed, pass an empty label.
-func SidebarGroup(c *ui.Context, label string, items func()) ui.Element {
-	k := tok(c)
-	g := ui.Column(c).Gap(2).Role(ui.RoleGroup)
+func SidebarGroup(label string, items func()) ui.Element {
+	k := tok()
+	g := ui.Column().Style(style.Gap(2)).Role(ui.RoleGroup)
 	if label != "" {
 		g.Label(label)
 	}
 	g.Children(func() {
 		if label != "" {
-			ui.Text(c, label).Margin(4, 0, 8, 0).PaddingX(12).FontSize(k.TextSM).FontWeight(500).
-				TextColor(k.TextSubtle).SingleLine().Unselectable()
+			ui.Text(label).Style(style.Margin(4, 0, 8, 0), style.Padding(0, 12, 0, 12), style.FontSize(k.TextSM), style.FontWeight(500), style.TextColor(k.TextSubtle), style.SingleLine(true)).Unselectable()
 		}
 		items()
 	})
@@ -88,63 +79,45 @@ func SidebarGroup(c *ui.Context, label string, items func()) ui.Element {
 // SidebarItem creates an item of a sidebar, as Kumo's Sidebar.MenuButton:
 // an icon and a label in a 34 DIP row, tinted while hovered and, with the
 // strong text color, while active, the page shown. With collapsed set it
-// shows only the icon, its label in a tooltip. Ask Clicked whether it was
-// chosen.
-func SidebarItem(c *ui.Context, label string, ic IconFunc, active, collapsed bool) ui.Element {
-	k := tok(c)
-	b := ui.ButtonBase(c).Label(label).MinHeight(34).FillWidth().Gap(8).Radius(8).
-		Justify(ui.Start).AlignItems(ui.Center).FontSize(k.TextSM).FontWeight(500).
-		FocusRing(false).Cursor(ui.CursorPointer)
+// shows only the icon, its label in a tooltip. Use OnClick to handle selection.
+func SidebarItem(label string, ic IconFunc, active, collapsed bool) ui.Element {
+	k := tok()
+	b := ui.ButtonBase().Label(label).Style(style.MinHeight(34), style.Width(style.Fill), style.Gap(8), style.Radius(8), style.Justify(style.Start), style.Align(style.Center), style.FontSize(k.TextSM), style.FontWeight(500), style.Cursor(style.CursorPointer)).FocusRing(false)
 	if collapsed {
-		b.Justify(ui.Center).PaddingX(0)
+		b.Style(style.Justify(style.Center)).Style(style.PaddingX(0))
 	} else {
-		b.PaddingX(12)
+		b.Style(style.PaddingX(12))
 	}
-	fg := k.TextSubtle
-	switch {
-	case active:
-		b.Background(k.Tint)
-		fg = k.TextStrong
-	case b.Hovered():
-		b.Background(k.Tint)
-		fg = k.TextDefault
+	b.Style(style.TextColor(k.TextSubtle), style.Hover(style.Background(k.Tint), style.TextColor(k.TextDefault)))
+	if active {
+		b.Style(style.Background(k.Tint), style.TextColor(k.TextStrong))
 	}
-	b.TextColor(fg)
-	if b.FocusVisible() {
-		b.InsetShadow(0, 0, 0, 2, k.Brand)
-	}
+	focusRing(b, k, 8)
 	b.Children(func() {
 		if ic != nil {
-			icon(c, ic, 16)
+			icon(ic, 16)
 		}
 		if !collapsed {
-			ui.Text(c, label).SingleLine()
+			ui.Text(label).Style(style.SingleLine(true))
 		}
 	})
 	if collapsed {
-		Tooltip(c, b, label, TooltipOptions{Side: TooltipRight})
+		Tooltip(b, label, TooltipOptions{Side: TooltipRight})
 	}
 	return b
 }
 
 // SidebarTrigger creates the button that collapses and expands a sidebar,
 // toggling *collapsed: a 34 DIP square in the subtle color.
-func SidebarTrigger(c *ui.Context, collapsed *bool, ic IconFunc) ui.Element {
-	k := tok(c)
-	b := ui.ButtonBase(c).Size(34, 34).Radius(8).Center().FocusRing(false).Cursor(ui.CursorPointer).
-		Label("Toggle sidebar").Expanded(!*collapsed)
-	fg := k.TextSubtle
-	if b.Hovered() {
-		b.Background(k.Tint)
-		fg = k.TextDefault
-	}
-	b.TextColor(fg)
-	if b.FocusVisible() {
-		b.InsetShadow(0, 0, 0, 2, k.Brand)
-	}
-	b.Children(func() { icon(c, ic, 18) })
-	if b.Clicked() {
-		*collapsed = !*collapsed
-	}
+func SidebarTrigger(collapsed *ui.Signal[bool], ic IconFunc) ui.Element {
+	k := tok()
+	b := ui.ButtonBase().Style(style.Width(34), style.Height(34), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer)).FocusRing(false).
+		Label("Toggle sidebar").Expanded(func() bool { return !collapsed.Get() })
+	b.Style(style.TextColor(k.TextSubtle), style.Hover(style.Background(k.Tint), style.TextColor(k.TextDefault)))
+	focusRing(b, k, 8)
+	b.Children(func() { icon(ic, 18) })
+	b.OnClick(func() {
+		collapsed.Set(!collapsed.Peek())
+	})
 	return b
 }

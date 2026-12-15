@@ -2,6 +2,7 @@ package kumo
 
 import (
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,7 +23,7 @@ type MenuItem struct {
 	Disabled bool
 	// Checked, when not nil, makes it a checkbox item toggling *Checked,
 	// marked with a check while true; the menu stays open.
-	Checked *bool
+	Checked *ui.Signal[bool]
 	// Header makes it a group heading in semibold, not chosen.
 	Header bool
 	// Separator makes it a hairline between groups.
@@ -33,23 +34,26 @@ type MenuItem struct {
 // DropdownMenu: a panel of the control fill, rounded 8 DIPs in a ring of
 // the line color, whose items tint as the pointer or the arrows reach
 // them. The app opens it, as from anchor's Clicked; a press outside,
-// Escape or choosing an item closes it. Call it every frame after building
-// anchor. It returns the panel, invalid while closed.
+// Escape or choosing an item closes it. Call it once after building anchor.
 //
-//	b := kumo.Button(c, "Actions", kumo.ButtonOptions{Icon: phosphor.DotsThree})
-//	if b.Clicked() { app.menu = !app.menu }
-//	kumo.DropdownMenu(c, b, &app.menu, []kumo.MenuItem{
+//	b := kumo.Button("Actions", kumo.ButtonOptions{Icon: phosphor.DotsThree})
+//	b.OnClick(func() { app.menu.Set(!app.menu.Peek()) })
+//	kumo.DropdownMenu(b, app.menu, []kumo.MenuItem{
 //		{Label: "Rename", Icon: phosphor.PencilSimple, OnSelect: app.rename},
 //		{Separator: true},
 //		{Label: "Delete", Icon: phosphor.Trash, Danger: true, OnSelect: app.delete},
 //	})
-func DropdownMenu(c *ui.Context, anchor ui.Element, open *bool, items []MenuItem, side ...PopoverSide) ui.Element {
-	k := tok(c)
-	anchor.Expanded(*open)
+func DropdownMenu(anchor ui.Element, open *ui.Signal[bool], items []MenuItem, side ...PopoverSide) {
+	k := tok()
+	anchor.Expanded(open)
 	// The arrows open the menu from a focused anchor, as Enter does.
-	if !*open && (anchor.Shortcut(0, ui.KeyDown) || anchor.Shortcut(0, ui.KeyUp)) {
-		*open = true
-	}
+	anchor.OnKey(func(e ui.KeyEvent) bool {
+		if !open.Peek() && (e.Key == ui.KeyDown || e.Key == ui.KeyUp) {
+			open.Set(true)
+			return true
+		}
+		return false
+	})
 	hasIcons := false
 	for _, it := range items {
 		if it.Icon != nil || it.Checked != nil {
@@ -60,30 +64,28 @@ func DropdownMenu(c *ui.Context, anchor ui.Element, open *bool, items []MenuItem
 	if len(side) > 0 {
 		s = side[0]
 	}
-	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
-		placePopup(panel, anchor, s, 4)
+	ui.PopoverBase(anchor, open, func(panel ui.Element) {
 		stylePopup(panel, k)
-		panel.Background(k.Control).MinWidth(144).MaxWidth(320).Padding(6).
-			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Transition(popTransition)
+		panel.Style(style.Background(k.Control)).Style(style.MinWidth(144)).Style(style.MaxWidth(320)).Style(style.Padding(6)).
+			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Style(popTransition)
 		panel.Children(func() {
 			first := true
 			for i, it := range items {
 				switch {
 				case it.Separator:
-					ui.Box(c).Height(1).Margin(4, -4).Background(k.Hairline)
+					ui.Box().Style(style.Height(1), style.Margin(4, -4), style.Background(k.Hairline))
 					continue
 				case it.Header:
-					h := ui.Text(c, it.Label).Padding(6, 8).FontSize(k.TextBase).FontWeight(600).Unselectable()
+					h := ui.Text(it.Label).Style(style.Padding(6, 8), style.FontSize(k.TextBase), style.FontWeight(600)).Unselectable()
 					if hasIcons {
-						h.PaddingStart(32)
+						h.Style(style.PaddingStart(32))
 					}
 					continue
 				}
-				item := ui.ButtonBase(c.Key(i)).Role(ui.RoleMenuItem).Label(it.Label).
-					Justify(ui.Start).Gap(8).Padding(6, 8).Radius(6).FontSize(k.TextBase).
-					FocusRing(false).Cursor(ui.CursorPointer)
+				item := ui.ButtonBase().Key(i).Role(ui.RoleMenuItem).Label(it.Label).
+					Style(style.Justify(style.Start), style.Gap(8), style.Padding(6, 8), style.Radius(6), style.FontSize(k.TextBase), style.Cursor(style.CursorPointer)).FocusRing(false)
 				if it.Checked != nil {
-					item.Role(ui.RoleMenuItemCheckBox).Checked(*it.Checked)
+					item.Role(ui.RoleMenuItemCheckBox).Checked(it.Checked)
 				}
 				if it.Disabled {
 					item.Disabled(true)
@@ -92,53 +94,44 @@ func DropdownMenu(c *ui.Context, anchor ui.Element, open *bool, items []MenuItem
 					item.AutoFocus()
 					first = false
 				}
-				lit := (item.Hovered() || item.Focused()) && !it.Disabled
 				fg := k.TextDefault
 				if it.Danger {
 					fg = k.TextDanger
 				}
-				item.TextColor(fg)
-				if lit {
-					if it.Danger {
-						item.Background(k.Danger.Alpha(0.05))
-					} else {
-						item.Background(k.Tint)
-					}
+				item.Style(style.TextColor(fg))
+				highlight := k.Tint
+				if it.Danger {
+					highlight = k.Danger.Alpha(.05)
 				}
-				if item.FocusVisible() {
-					item.InsetShadow(0, 0, 0, 2, k.Brand)
-				}
+				item.Style(style.Hover(style.Background(highlight)), style.Focused(style.Background(highlight)))
+				focusRing(item, k, 6)
 				it := it
 				item.Children(func() {
 					switch {
 					case it.Checked != nil:
-						if *it.Checked {
-							icon(c, phosphor.Check, 16)
-						} else {
-							ui.Box(c).Size(16, 16).Shrink(0)
-						}
+						ui.Show(it.Checked, func() { icon(phosphor.Check, 16) }, func() { ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true)) })
 					case it.Icon != nil:
-						icon(c, it.Icon, 16)
+						icon(it.Icon, 16)
 					case hasIcons:
-						ui.Box(c).Size(16, 16).Shrink(0)
+						ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true))
 					}
-					ui.Text(c, it.Label).SingleLine().Grow(1)
+					ui.Text(it.Label).Style(style.SingleLine(true), style.Grow(1))
 					if it.Shortcut != "" {
-						ui.Text(c, it.Shortcut).FontSize(k.TextXS).LetterSpacing(1.2).Opacity(0.6).MarginStart(16)
+						ui.Text(it.Shortcut).Style(style.FontSize(k.TextXS), style.LetterSpacing(1.2), style.Opacity(0.6), style.MarginStart(16))
 					}
 				})
 				dimmed(item)
-				if item.Clicked() {
+				item.OnClick(func() {
 					if it.Checked != nil {
-						*it.Checked = !*it.Checked
+						it.Checked.Set(!it.Checked.Peek())
 					} else {
-						*open = false
+						open.Set(false)
 					}
 					if it.OnSelect != nil {
 						it.OnSelect()
 					}
-				}
+				})
 			}
 		})
-	})
+	}, popupPlacement(s, style.End, 4))
 }

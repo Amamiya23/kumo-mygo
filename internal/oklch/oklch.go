@@ -6,7 +6,7 @@ package oklch
 import (
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // LCH is a color in OKLCH: lightness 0 to 1, chroma about 0 to 0.4, hue in
@@ -22,7 +22,7 @@ func lin(u uint8) float64 {
 }
 
 // From converts c's sRGB value to OKLCH.
-func From(c ui.Color) LCH {
+func From(c style.Color) LCH {
 	r, g, b := lin(c.R), lin(c.G), lin(c.B)
 	l := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
 	m := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
@@ -39,14 +39,14 @@ func From(c ui.Color) LCH {
 
 // Color returns the color, through ui.Oklch so that one outside sRGB keeps
 // its wide value where the screen shows it.
-func (o LCH) Color() ui.Color {
-	return ui.Oklch(float32(o.L), float32(max(o.C, 0)), float32(o.H)).Alpha(float32(o.A))
+func (o LCH) Color() style.Color {
+	return style.Oklch(float32(o.L), float32(max(o.C, 0)), float32(o.H)).Alpha(float32(o.A))
 }
 
 // Toward returns c mixed p of the way toward an achromatic color of
 // lightness l, as color-mix(in oklch, c, white p) does for l = 1 and black
 // for l = 0: the gray has no hue, so c's hue stays and its chroma fades.
-func Toward(c ui.Color, l float64, p float64) ui.Color {
+func Toward(c style.Color, l float64, p float64) style.Color {
 	o := From(c)
 	o.L = o.L*(1-p) + l*p
 	o.C *= 1 - p
@@ -54,7 +54,7 @@ func Toward(c ui.Color, l float64, p float64) ui.Color {
 }
 
 // Lighten mixes c p of the way toward white in OKLCH.
-func Lighten(c ui.Color, p float64) ui.Color { return Toward(c, 1, p) }
+func Lighten(c style.Color, p float64) style.Color { return Toward(c, 1, p) }
 
 // Darken mixes c p of the way toward black in OKLCH.
-func Darken(c ui.Color, p float64) ui.Color { return Toward(c, 0, p) }
+func Darken(c style.Color, p float64) style.Color { return Toward(c, 0, p) }

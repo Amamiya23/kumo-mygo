@@ -1,6 +1,9 @@
 package kumo
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // ButtonGroupItem is one button of a ButtonGroup.
 type ButtonGroupItem struct {
@@ -15,14 +18,14 @@ type ButtonGroupItem struct {
 
 // ButtonGroup creates buttons joined side by side, as Kumo's ButtonGroup:
 // their inner corners square and their rings shared. Every button takes
-// the variant and size of o. It returns the index of the button clicked
-// in this frame, or -1.
-func ButtonGroup(c *ui.Context, items []ButtonGroupItem, o ButtonOptions) int {
-	clicked := -1
-	k := tok(c)
+// the variant and size of o. onClick receives the index of the button used.
+func ButtonGroup(items []ButtonGroupItem, o ButtonOptions, onClick ...func(int)) ui.Element {
+	k := tok()
+	c := ui.Current()
+	rtl := ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft })
 	m := buttonSize(k, o.Size)
-	row := ui.Row(c).AlignItems(ui.Center).Role(ui.RoleGroup)
-	shadowXS(row.Radius(m.radius))
+	row := ui.Row().Style(style.Align(style.Center)).Role(ui.RoleGroup)
+	shadowXS(row.Style(style.Radius(m.radius)))
 	row.Children(func() {
 		for i, it := range items {
 			bo := o
@@ -32,9 +35,9 @@ func ButtonGroup(c *ui.Context, items []ButtonGroupItem, o ButtonOptions) int {
 			} else {
 				bo.Shape = ShapeBase
 			}
-			b := ui.Box(c.Key(i))
+			b := ui.Box().Key(i)
 			b.Children(func() {
-				btn := Button(c, it.Label, bo)
+				btn := Button(it.Label, bo)
 				// Square the corners between neighbours: top-left, top-right,
 				// bottom-right and bottom-left, as CSS orders them.
 				l, r := float32(0), float32(0)
@@ -44,15 +47,28 @@ func ButtonGroup(c *ui.Context, items []ButtonGroupItem, o ButtonOptions) int {
 				if i == len(items)-1 {
 					r = m.radius
 				}
-				btn.Radius(l, r, r, l)
-				if btn.Clicked() {
-					clicked = i
+				if rtl {
+					l, r = r, l
+				}
+				btn.Style(style.Radius(l, r, r, l))
+				// A disabled next button's start ring owns the seam.
+				if i+1 < len(items) && (items[i+1].Disabled || o.Disabled || o.Loading) {
+					inset := style.Inset{Top: -4, Bottom: -4, Left: -4, Right: 1}
+					if rtl {
+						inset.Left, inset.Right = inset.Right, inset.Left
+					}
+					btn.Style(style.ClipInset(inset), style.FocusVisible(style.ClipInset(style.Inset{})))
+				}
+				if len(onClick) > 0 && onClick[0] != nil {
+					btn.OnClick(func() {
+						onClick[0](i)
+					})
 				}
 			})
 			if i > 0 {
-				b.MarginStart(-1)
+				b.Style(style.MarginStart(-1))
 			}
 		}
 	})
-	return clicked
+	return row
 }

@@ -2,8 +2,8 @@ package kumo
 
 import (
 	"fmt"
-
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,67 +22,46 @@ type PaginationOptions struct {
 // Pagination creates the controls of paged items, as Kumo's Pagination: a
 // summary of what shows on the left, and joined buttons for the first,
 // previous, next and last pages around the page number on the right.
-// *page counts from 1; the returned row's Changed reports a new page.
-func Pagination(c *ui.Context, page *int, o PaginationOptions) ui.Element {
-	k := tok(c)
-	per := o.PerPage
-	if per <= 0 {
+// *page counts from 1; the signal tracks the current page.
+func Pagination(page *ui.Signal[int], o PaginationOptions) ui.Element {
+	k := tok()
+	per := max(1, o.PerPage)
+	if o.PerPage <= 0 {
 		per = 10
 	}
 	pages := max(1, (o.Total+per-1)/per)
-	*page = max(1, min(*page, pages))
-	row := ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Role(ui.RoleGroup)
-	changed := false
+	current := func() int { return max(1, min(pages, page.Get())) }
+	row := ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Role(ui.RoleGroup)
 	row.Children(func() {
 		if !o.HideSummary {
-			from, to := (*page-1)*per+1, min(*page*per, o.Total)
-			if o.Total == 0 {
-				from = 0
-			}
-			ui.Text(c, fmt.Sprintf(Strings.ShowingOf, from, to, o.Total)).FontSize(k.TextSM).TextColor(k.TextSubtle).Grow(1)
-		} else {
-			ui.Spacer(c)
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			first, last := *page <= 1, *page >= pages
-			items := []ButtonGroupItem{
-				{Label: Strings.First, Icon: phosphor.CaretDoubleLeft, IconOnly: true, Disabled: first},
-				{Label: Strings.Previous, Icon: phosphor.CaretLeft, IconOnly: true, Disabled: first},
-			}
-			if o.Simple {
-				items = items[1:]
-			}
-			if i := ButtonGroup(c.Key("prev"), items, ButtonOptions{Size: SizeSM}); i >= 0 {
-				if o.Simple || i == 1 {
-					*page--
-				} else {
-					*page = 1
+			ui.Text(func() string {
+				p := current()
+				from, to := (p-1)*per+1, min(p*per, o.Total)
+				if o.Total == 0 {
+					from = 0
 				}
-				changed = true
+				return fmt.Sprintf(Strings.ShowingOf, from, to, o.Total)
+			}).Style(style.FontSize(k.TextSM), style.TextColor(k.TextSubtle), style.Grow(1))
+		} else {
+			ui.Spacer()
+		}
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			first, last := func() bool { return current() == 1 }, func() bool { return current() == pages }
+			act := func(label string, ic IconFunc, disabled func() bool, dest func() int) {
+				Button(label, ButtonOptions{Size: SizeSM, Shape: ShapeSquare, Icon: ic}).Disabled(disabled).OnClick(func() { page.Set(dest()) })
 			}
 			if !o.Simple {
-				ui.Text(c, fmt.Sprintf(Strings.PageOf, *page, pages)).FontSize(k.TextSM).TextColor(k.TextSubtle).
-					MinWidth(72).TextAlign(ui.Center).FontFeatures("tnum")
+				act(Strings.First, phosphor.CaretDoubleLeft, first, func() int { return 1 })
 			}
-			items = []ButtonGroupItem{
-				{Label: Strings.Next, Icon: phosphor.CaretRight, IconOnly: true, Disabled: last},
-				{Label: Strings.Last, Icon: phosphor.CaretDoubleRight, IconOnly: true, Disabled: last},
+			act(Strings.Previous, phosphor.CaretLeft, first, func() int { return max(1, page.Peek()-1) })
+			if !o.Simple {
+				ui.Text(func() string { return fmt.Sprintf(Strings.PageOf, current(), pages) }).Style(style.MinWidth(72), style.TextAlign(style.Center))
 			}
-			if o.Simple {
-				items = items[:1]
-			}
-			if i := ButtonGroup(c.Key("next"), items, ButtonOptions{Size: SizeSM}); i >= 0 {
-				if i == 0 {
-					*page++
-				} else {
-					*page = pages
-				}
-				changed = true
+			act(Strings.Next, phosphor.CaretRight, last, func() int { return min(pages, page.Peek()+1) })
+			if !o.Simple {
+				act(Strings.Last, phosphor.CaretDoubleRight, last, func() int { return pages })
 			}
 		})
 	})
-	if changed {
-		row.SetChanged()
-	}
 	return row
 }

@@ -3,6 +3,7 @@ package kumo
 import (
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
 	"github.com/amigoer/kumo-mygo/theme"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -41,19 +42,18 @@ func inputSize(k *theme.Tokens, s Size) inputMetrics {
 // Input creates a single-line text input editing *value, as Kumo's Input:
 // the control fill with a 1px ring of the line color, which turns to the
 // focus color as it takes the keyboard focus, or the danger color with an
-// Error. It returns the text input itself, whose Changed reports an edit
-// and Submitted the Enter key.
+// Error. It returns the text input itself, which supports OnChange; the signal holds the edited text.
 //
-//	kumo.Input(c, &app.name, kumo.InputOptions{
+//	kumo.Input(app.name, kumo.InputOptions{
 //		FieldOptions: kumo.FieldOptions{Label: "Worker name", Description: "Lowercase letters and dashes."},
 //		Placeholder:  "my-worker",
 //	})
-func Input(c *ui.Context, value *string, opts ...InputOptions) ui.Element {
+func Input(value *ui.Signal[string], opts ...InputOptions) ui.Element {
 	o := first(opts)
 	var input ui.Element
-	build := func() { input = inputBox(c, value, o, false) }
-	if o.Label != "" || o.Description != "" || o.Error != "" {
-		Field(c, o.FieldOptions, build)
+	build := func() { input = inputBox(value, o, false, nil) }
+	if o.hasCaption() {
+		Field(o.FieldOptions, build)
 	} else {
 		build()
 	}
@@ -62,12 +62,12 @@ func Input(c *ui.Context, value *string, opts ...InputOptions) ui.Element {
 
 // InputArea creates a multi-line text input editing *value, as Kumo's
 // InputArea, Lines lines high.
-func InputArea(c *ui.Context, value *string, opts ...InputOptions) ui.Element {
+func InputArea(value *ui.Signal[string], opts ...InputOptions) ui.Element {
 	o := first(opts)
 	var input ui.Element
-	build := func() { input = inputBox(c, value, o, true) }
-	if o.Label != "" || o.Description != "" || o.Error != "" {
-		Field(c, o.FieldOptions, build)
+	build := func() { input = inputBox(value, o, true, nil) }
+	if o.hasCaption() {
+		Field(o.FieldOptions, build)
 	} else {
 		build()
 	}
@@ -77,28 +77,25 @@ func InputArea(c *ui.Context, value *string, opts ...InputOptions) ui.Element {
 // SensitiveInput creates a password-like input whose value hides behind
 // dots until its eye button shows it, as Kumo's SensitiveInput, for API
 // tokens and secrets.
-func SensitiveInput(c *ui.Context, value *string, opts ...InputOptions) ui.Element {
+func SensitiveInput(value *ui.Signal[string], opts ...InputOptions) ui.Element {
 	o := first(opts)
 	var input ui.Element
 	build := func() {
-		box := ui.Box(c)
-		shown := ui.Local(box, "shown", func() bool { return false })
-		box.Children(func() {
-			oo := o
-			oo.Password = !*shown
-			input = inputBox(c, value, oo, false, func(m inputMetrics) {
-				label, ic := Strings.Show, phosphor.Eye
-				if *shown {
-					label, ic = Strings.Hide, phosphor.EyeSlash
+		shown := ui.NewSignal(false)
+		input = inputBox(value, o, false, func() bool { return !shown.Get() }, func(_ inputMetrics) {
+			b := ui.ButtonBase().Label(func() string {
+				if shown.Get() {
+					return Strings.Hide
 				}
-				if Button(c, label, ButtonOptions{Variant: ButtonGhost, Size: SizeXS, Shape: ShapeSquare, Icon: ic}).Clicked() {
-					*shown = !*shown
-				}
+				return Strings.Show
 			})
+			StyleButton(b, ButtonOptions{Variant: ButtonGhost, Size: SizeXS, Shape: ShapeSquare})
+			b.Children(func() { ui.Show(shown, func() { icon(phosphor.EyeSlash, 12) }, func() { icon(phosphor.Eye, 12) }) })
+			b.OnClick(func() { shown.Set(!shown.Peek()) })
 		})
 	}
-	if o.Label != "" || o.Description != "" || o.Error != "" {
-		Field(c, o.FieldOptions, build)
+	if o.hasCaption() {
+		Field(o.FieldOptions, build)
 	} else {
 		build()
 	}
@@ -108,42 +105,41 @@ func SensitiveInput(c *ui.Context, value *string, opts ...InputOptions) ui.Eleme
 // inputBox builds the field: a row with the control's fill and ring that
 // holds the icon, prefix, the unstyled text input and suffix, and trailing
 // controls that end builds. It returns the text input.
-func inputBox(c *ui.Context, value *string, o InputOptions, multiline bool, end ...func(m inputMetrics)) ui.Element {
-	k := tok(c)
+func inputBox(value *ui.Signal[string], o InputOptions, multiline bool, password func() bool, end ...func(m inputMetrics)) ui.Element {
+	k := tok()
 	m := inputSize(k, o.Size)
-	box := ui.Row(c).Radius(m.radius).Background(k.Control).TextColor(k.TextDefault).
-		FontSize(m.font).Gap(m.gap).PaddingX(m.px).Cursor(ui.CursorText)
+	box := ui.Row().Style(style.Radius(m.radius), style.Background(k.Control), style.TextColor(k.TextDefault), style.FontSize(m.font), style.Gap(m.gap), style.Padding(0, m.px, 0, m.px), style.Cursor(style.CursorText))
 	if multiline {
-		box.AlignItems(ui.Start).PaddingY(8)
+		box.Style(style.Align(style.Start)).Style(style.PaddingY(8))
 	} else {
-		box.Height(m.h).AlignItems(ui.Center)
+		box.Style(style.Height(m.h)).Style(style.Align(style.Center))
 	}
 	var input ui.Element
 	box.Children(func() {
 		if o.Icon != nil {
-			icon(c, o.Icon, m.icon).TextColor(k.TextSubtle)
+			icon(o.Icon, m.icon).Style(style.TextColor(k.TextSubtle))
 		}
 		if o.Prefix != "" {
-			ui.Text(c, o.Prefix).SingleLine().TextColor(k.TextSubtle).Unselectable()
+			ui.Text(o.Prefix).Style(style.SingleLine(true), style.TextColor(k.TextSubtle)).Unselectable()
 		}
 		if multiline {
 			lines := o.Lines
 			if lines <= 0 {
 				lines = 3
 			}
-			input = ui.TextAreaBase(c, value).Lines(lines, lines+6)
+			input = ui.TextAreaBase(value).Lines(lines, lines+6).Placeholder(o.Placeholder).ReadOnly(o.ReadOnly).Element
 		} else {
-			input = ui.TextInputBase(c, value)
-			if o.Password {
-				input.Password()
+			text := ui.TextInputBase(value).Placeholder(o.Placeholder).ReadOnly(o.ReadOnly)
+			if password != nil {
+				text.Password(password)
+			} else {
+				text.Password(o.Password)
 			}
+			input = text.Element
 		}
-		input.Grow(1).MinWidth(0).FocusRing(false).ReadOnly(o.ReadOnly)
+		input.Style(style.Grow(1), style.MinWidth(0))
 		if o.Disabled {
 			input.Disabled(true)
-		}
-		if o.Placeholder != "" {
-			input.Placeholder(o.Placeholder)
 		}
 		if o.Label != "" {
 			input.Label(o.Label)
@@ -151,40 +147,36 @@ func inputBox(c *ui.Context, value *string, o InputOptions, multiline bool, end 
 		if o.Description != "" {
 			input.Description(o.Description)
 		}
-		if o.Error != "" {
-			input.Error(o.Error)
+		if o.Error != "" || o.ErrorText != nil {
+			input.Error(o.errorText)
 		}
 		if o.AutoFocus {
 			input.AutoFocus()
 		}
 		if o.Suffix != "" {
-			ui.Text(c, o.Suffix).SingleLine().TextColor(k.TextSubtle).Unselectable()
+			ui.Text(o.Suffix).Style(style.SingleLine(true), style.TextColor(k.TextSubtle)).Unselectable()
 		}
 		for _, f := range end {
 			f(m)
 		}
 	})
 	// A click on the padding, the icon or the addons edits too.
-	if box.Clicked() && !o.Disabled {
-		input.Focus()
+	if !o.Disabled {
+		box.OnClick(func() { input.Focus() })
 	}
-	focused := input.Focused() && !o.ReadOnly
-	switch {
-	case o.Error != "":
-		ring(box, 1, k.Danger)
-		if focused {
-			box.Shadow(0, 0, 0, 1.5, k.Danger.Alpha(0.5))
+	box.Style(style.Shadow(func() style.BoxShadow {
+		line := k.Line
+		if o.errorText() != "" {
+			line = k.Danger
 		}
-	case focused:
-		ring(box, 1.5, k.Focus.Alpha(0.5))
-	default:
-		ring(box, 1, k.Line)
-	}
+		return style.BoxShadow{Spread: 1, Color: line}
+	}))
+	box.Style(style.FocusWithin(style.Shadow(style.BoxShadow{Spread: 1.5, Color: k.Focus})))
 	if o.ReadOnly {
-		box.Background(k.Recessed)
+		box.Style(style.Background(k.Recessed))
 	}
 	if o.Disabled {
-		box.Opacity(0.5).Cursor(ui.CursorNotAllowed).TextColor(k.TextInactive)
+		box.Style(ui.LiveOpacity(0.5)).Style(style.Cursor(style.CursorNotAllowed)).Style(style.TextColor(k.TextInactive))
 	}
 	return input
 }

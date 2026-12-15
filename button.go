@@ -3,6 +3,7 @@ package kumo
 import (
 	"github.com/amigoer/kumo-mygo/internal/oklch"
 	"github.com/amigoer/kumo-mygo/theme"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -77,38 +78,35 @@ func buttonSize(k *theme.Tokens, s Size) buttonMetrics {
 	return buttonMetrics{h: 36, px: 12, gap: 6, radius: 8, font: k.TextBase, icon: 16}
 }
 
-// Button creates a button showing label, styled as Kumo's Button. Ask
-// Clicked whether it was clicked:
+// Button creates a button showing label, styled as Kumo's Button. Use OnClick:
 //
-//	if kumo.Button(c, "Deploy", kumo.ButtonOptions{Variant: kumo.ButtonPrimary, Icon: phosphor.Rocket}).Clicked() {
-//		app.deploy()
-//	}
+//	kumo.Button("Deploy", kumo.ButtonOptions{Variant: kumo.ButtonPrimary, Icon: phosphor.Rocket}).OnClick(app.deploy)
 //
 // The label is also the accessible name. An icon-only button (ShapeSquare
 // or ShapeCircle) still takes a label, which names it and becomes its
 // tooltip.
-func Button(c *ui.Context, label string, opts ...ButtonOptions) ui.Element {
+func Button(label string, opts ...ButtonOptions) ui.Element {
 	o := first(opts)
-	b := ui.ButtonBase(c)
+	b := ui.ButtonBase()
 	if o.Disabled || o.Loading {
 		b.Disabled(true)
 	}
 	if label != "" {
 		b.Label(label)
 	}
-	StyleButton(c, b, o)
-	k := tok(c)
+	StyleButton(b, o)
+	k := tok()
 	m := buttonSize(k, o.Size)
 	iconOnly := o.Shape != ShapeBase
 	b.Children(func() {
 		switch {
 		case o.Loading:
-			Loader(c, m.icon, buttonForeground(k, o.Variant))
+			Loader(m.icon, buttonForeground(k, o.Variant))
 		case o.Icon != nil:
-			icon(c, o.Icon, m.icon)
+			icon(o.Icon, m.icon)
 		}
 		if !iconOnly && label != "" {
-			ui.Text(c, label).SingleLine()
+			ui.Text(label).Style(style.SingleLine(true))
 		}
 	})
 	tip := o.Tooltip
@@ -116,7 +114,7 @@ func Button(c *ui.Context, label string, opts ...ButtonOptions) ui.Element {
 		tip = label
 	}
 	if tip != "" {
-		Tooltip(c, b, tip)
+		Tooltip(b, tip)
 	}
 	return b
 }
@@ -125,91 +123,61 @@ func Button(c *ui.Context, label string, opts ...ButtonOptions) ui.Element {
 // trigger of another widget, the look of a Kumo button: its size, colors,
 // ring and the states of the pointer. Button calls it; use it to give
 // MyGo's parts, as a SelectBase's Trigger, a button's face.
-func StyleButton(c *ui.Context, b ui.Element, o ButtonOptions) ui.Element {
-	k := tok(c)
+func StyleButton(b ui.Element, o ButtonOptions) ui.Element {
+	k := tok()
 	m := buttonSize(k, o.Size)
-	b.Height(m.h).Gap(m.gap).Radius(m.radius).FontSize(m.font).FontWeight(500).
-		AlignItems(ui.Center).Shrink(0).FocusRing(false).Cursor(ui.CursorPointer)
+	b.Style(style.Height(m.h)).Style(style.Gap(m.gap)).Style(style.Radius(m.radius)).Style(style.FontSize(m.font)).Style(style.FontWeight(500)).
+		Style(style.Align(style.Center)).Style(style.NoShrink(true)).FocusRing(false).Style(style.Cursor(style.CursorPointer))
 	switch o.Shape {
 	case ShapeSquare:
-		b.Width(m.h).Justify(ui.Center)
+		b.Style(style.Width(m.h)).Style(style.Justify(style.Center))
 	case ShapeCircle:
-		b.Width(m.h).Justify(ui.Center).Radius(m.h / 2)
+		b.Style(style.Width(m.h)).Style(style.Justify(style.Center)).Style(style.Radius(m.h / 2))
 	default:
-		b.PaddingX(m.px)
+		b.Style(style.PaddingX(m.px))
 		if o.Icon != nil || o.Loading {
 			// Icons carry whitespace in their view box: Kumo trims the
 			// leading padding to match the trailing one optically.
-			b.PaddingStart(m.px - 2)
+			b.Style(style.PaddingStart(m.px - 2))
 		}
 	}
 	if o.FullWidth {
-		b.FillWidth().Justify(ui.Center)
+		b.Style(style.Width(style.Fill)).Style(style.Justify(style.Center))
 	}
-	hover := b.Hovered() && !b.IsDisabled()
-	pressed := b.Pressed() && !b.IsDisabled()
 	switch o.Variant {
 	case ButtonPrimary, ButtonDestructive:
 		token := k.Brand
 		if o.Variant == ButtonDestructive {
 			token = k.Danger
 		}
-		// Kumo's emphasis face: a top-lit gradient from the token mixed 15%
-		// toward white down to the token, a 1px inner highlight of it mixed
-		// 30% toward white, and a ring of it mixed 10% toward black. Hover
-		// brightens the top of the gradient.
-		bg := oklch.Lighten(token, 0.30)
-		from := oklch.Lighten(token, 0.15)
-		if hover {
-			from = bg
+		gradient := func(from, to style.Color) style.Attr {
+			return ui.GradientFill(ui.LinearGradient{Angle: 180, From: from, To: to, Oklab: true})
 		}
-		to := token
-		if pressed {
-			from, to = token, oklch.Darken(token, 0.08)
-		}
-		b.LinearGradient(ui.LinearGradient{From: from, To: to, Angle: 180, Oklab: true}).
-			InsetShadow(0, 1, 0, 0, bg).TextColor(ui.Hex("#ffffff"))
-		ring(b, 1, oklch.Darken(token, 0.10))
-		shadowXS(b)
-	case ButtonSecondary:
-		bg := k.Base
-		if hover || pressed {
-			bg = k.Tint
-		}
-		b.Background(bg).TextColor(k.TextDefault)
-		ring(b, 1, k.Line)
-		shadowXS(b)
-	case ButtonSecondaryDestructive:
-		line := k.Line
-		if hover {
-			line = k.Danger.Alpha(0.3)
-		}
-		b.Background(k.Base).TextColor(k.TextDanger)
-		ring(b, 1, line)
-		shadowXS(b)
+		b.Style(style.Background(token), gradient(oklch.Lighten(token, .15), token),
+			style.Hover(gradient(oklch.Lighten(token, .30), token)),
+			style.Pressed(gradient(token, oklch.Darken(token, .08))),
+			style.Shadow(style.BoxShadow{Spread: 1, Color: oklch.Darken(token, .10)},
+				style.BoxShadow{Spread: 1, Color: oklch.Lighten(token, .30), Inset: true}))
 	case ButtonGhost:
-		if hover || pressed {
-			b.Background(k.Tint)
-		}
-		b.TextColor(k.TextDefault)
+		b.Style(style.Background(style.Transparent), style.Hover(style.Background(k.Tint)), style.Pressed(style.Background(k.Fill)))
 	case ButtonOutline:
-		line, fg := k.Line, k.TextDefault
-		if hover {
-			line, fg = k.Focus.Alpha(0.25), k.TextStrong
-		}
-		b.TextColor(fg)
-		ring(b, 1, line)
+		ring(b, 1, k.Line)
+		b.Style(style.Background(style.Transparent), style.Hover(style.Background(k.Tint)), style.Pressed(style.Background(k.Fill)))
+	default:
+		ring(b, 1, k.Line)
+		b.Style(style.Background(k.Base), style.Hover(style.Background(k.Tint)), style.Pressed(style.Background(k.Fill)))
 	}
+	b.Style(style.TextColor(buttonForeground(k, o.Variant)))
 	focusRing(b, k, m.radius)
 	return dimmed(b)
 }
 
 // buttonForeground is the text color of a variant, which its icons and
 // spinner take.
-func buttonForeground(k *theme.Tokens, v ButtonVariant) ui.Color {
+func buttonForeground(k *theme.Tokens, v ButtonVariant) style.Color {
 	switch v {
 	case ButtonPrimary, ButtonDestructive:
-		return ui.Hex("#ffffff")
+		return style.Hex("#ffffff")
 	case ButtonSecondaryDestructive:
 		return k.TextDanger
 	}

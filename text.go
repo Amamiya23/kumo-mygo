@@ -1,5 +1,6 @@
 package kumo
 
+import "github.com/egoist/mygo/style"
 import "github.com/egoist/mygo/ui"
 
 // TextVariant is the role of a text, as Kumo's Text variant prop.
@@ -37,10 +38,10 @@ type TextOptions struct {
 
 // Text creates a text styled as Kumo's Text. It wraps at the width it
 // gets; it returns the element for more styling.
-func Text(c *ui.Context, s string, opts ...TextOptions) ui.Element {
+func Text(s string, opts ...TextOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
-	e := ui.Text(c, s)
+	k := tok()
+	e := ui.Text(s)
 	size := k.TextBase
 	switch o.Size {
 	case SizeXS:
@@ -59,25 +60,25 @@ func Text(c *ui.Context, s string, opts ...TextOptions) ui.Element {
 	case TextError:
 		color = k.TextDanger
 	case TextMono:
-		e.Font(k.MonoFont)
+		e.Style(style.Font(k.MonoFont))
 	case TextMonoSecondary:
-		e.Font(k.MonoFont)
+		e.Style(style.Font(k.MonoFont))
 		color = k.TextSubtle
 	case TextHeading1:
 		size = 30 * k.TextBase / 14
-		e.FontWeight(600).Level(1).LineHeight(1.2)
+		e.Style(style.FontWeight(600)).Level(1).Style(style.LineHeight(1.2))
 	case TextHeading2:
 		size = 24 * k.TextBase / 14
-		e.FontWeight(600).Level(2).LineHeight(1.25)
+		e.Style(style.FontWeight(600)).Level(2).Style(style.LineHeight(1.25))
 	case TextHeading3:
 		size = k.TextLG
-		e.FontWeight(600).Level(3)
+		e.Style(style.FontWeight(600)).Level(3)
 	}
 	if o.Bold {
-		e.FontWeight(600)
+		e.Style(style.FontWeight(600))
 	}
 	if o.Truncate {
-		e.SingleLine()
+		e.Style(style.SingleLine(true))
 	}
-	return e.FontSize(size).TextColor(color)
+	return e.Style(style.FontSize(size)).Style(style.TextColor(color))
 }

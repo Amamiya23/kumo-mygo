@@ -3,6 +3,7 @@ package kumo
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,39 +29,42 @@ type PopoverOptions struct {
 	Width float32
 }
 
-var popTransition = ui.ElementTransition{Duration: 150 * time.Millisecond,
-	Enter: &ui.Motion{Opacity: 0, Scale: 0.96}, Exit: &ui.Motion{Opacity: 0, Scale: 0.96}}
+func fadeMotion(scale, y float32) style.Attr {
+	return style.Of(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}}),
+		style.Enter(style.Opacity(0), style.Scale(scale), style.Translate(0, y)),
+		style.Exit(style.Opacity(0), style.Scale(scale), style.Translate(0, y)))
+}
+
+var popTransition = fadeMotion(.96, 0)
 
 // Popover shows a panel beside anchor while *open, as Kumo's Popover: the
 // base fill, rounded 8 DIPs in a ring of the line color, padded 16 by 12.
 // The app opens it, as from anchor's Clicked; a press outside or Escape
-// closes it. Call it every frame after building anchor. It returns the
-// panel, invalid while closed.
+// closes it. Register it once after building anchor.
 //
-//	b := kumo.Button(c, "Share")
-//	if b.Clicked() { app.share = !app.share }
-//	kumo.Popover(c, b, &app.share, kumo.PopoverOptions{Title: "Share"}, func() { … })
-func Popover(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions, body func()) ui.Element {
-	k := tok(c)
-	anchor.Expanded(*open)
-	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
-		placePopup(panel, anchor, o.Side, 8)
+//	b := kumo.Button("Share")
+//	b.OnClick(func() { app.share.Set(!app.share.Peek()) })
+//	kumo.Popover(b, app.share, kumo.PopoverOptions{Title: "Share"}, func() { … })
+func Popover(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, body func()) {
+	k := tok()
+	anchor.Expanded(open)
+	ui.PopoverBase(anchor, open, func(panel ui.Element) {
 		stylePopup(panel, k)
-		panel.Padding(12, 16).Gap(8).FontSize(k.TextSM).MaxWidth(360).Transition(popTransition)
+		panel.Style(style.Padding(12, 16)).Style(style.Gap(8)).Style(style.FontSize(k.TextSM)).Style(style.MaxWidth(360)).Style(popTransition)
 		if o.Width > 0 {
-			panel.Width(o.Width)
+			panel.Style(style.Width(o.Width))
 		}
 		if o.Title != "" {
 			panel.Label(o.Title)
 		}
 		panel.Children(func() {
 			if o.Title != "" || o.Description != "" {
-				ui.Column(c).Children(func() {
+				ui.Column().Children(func() {
 					if o.Title != "" {
-						ui.Text(c, o.Title).FontSize(k.TextBase).FontWeight(500).FixedLineHeight(24)
+						ui.Text(o.Title).Style(style.FontSize(k.TextBase), style.FontWeight(500), style.FixedLineHeight(24))
 					}
 					if o.Description != "" {
-						ui.Text(c, o.Description).FontSize(k.TextBase).TextColor(k.TextSubtle).FixedLineHeight(24)
+						ui.Text(o.Description).Style(style.FontSize(k.TextBase), style.TextColor(k.TextSubtle), style.FixedLineHeight(24))
 					}
 				})
 			}
@@ -68,19 +72,18 @@ func Popover(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions, bod
 				body()
 			}
 		})
-	})
+	}, popupPlacement(o.Side, style.Start, 8))
 }
 
-// placePopup puts a panel on a side of its anchor, gap DIPs away.
-func placePopup(panel, anchor ui.Element, side PopoverSide, gap float32) {
+func popupPlacement(side PopoverSide, align style.Alignment, gap float32) ui.Placement {
+	pos := ui.SideBottom
 	switch side {
 	case SideTop:
-		panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, gap, 0)
+		pos = ui.SideTop
 	case SideLeft:
-		panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorTopEnd).MarginEnd(gap)
+		pos = ui.SideLeft
 	case SideRight:
-		panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(gap)
-	default:
-		panel.Margin(gap, 0, 0, 0)
+		pos = ui.SideRight
 	}
+	return ui.Placement{Side: pos, Align: align, Offset: gap}
 }

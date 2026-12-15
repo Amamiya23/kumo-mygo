@@ -3,6 +3,7 @@ package kumo
 import (
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
 	"github.com/amigoer/kumo-mygo/theme"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,27 +37,26 @@ type SelectOptions struct {
 // Select: a trigger with the look of an Input and an up-and-down caret,
 // opening a popup of the base fill whose highlighted option is tinted and
 // whose chosen one is checked. The arrows open it and move among the
-// options; Enter chooses. It returns the trigger, whose Changed reports a
-// new choice.
+// options; Enter chooses. It returns the trigger, whose selection lives in the supplied signal.
 //
 //	regions := []kumo.SelectOption[string]{{Value: "weur", Label: "Western Europe"}, {Value: "enam", Label: "Eastern North America"}}
-//	kumo.Select(c, &app.region, regions, kumo.SelectOptions{FieldOptions: kumo.FieldOptions{Label: "Region"}})
-func Select[T comparable](c *ui.Context, selected *T, options []SelectOption[T], opts ...SelectOptions) ui.Element {
+//	kumo.Select(app.region, regions, kumo.SelectOptions{FieldOptions: kumo.FieldOptions{Label: "Region"}})
+func Select[T comparable](selected *ui.Signal[T], options []SelectOption[T], opts ...SelectOptions) ui.Element {
 	o := first(opts)
 	var trigger ui.Element
-	build := func() { trigger = selectBox(c, selected, options, o) }
-	if o.Label != "" || o.Description != "" || o.Error != "" {
-		Field(c, o.FieldOptions, build)
+	build := func() { trigger = selectBox(selected, options, o) }
+	if o.hasCaption() {
+		Field(o.FieldOptions, build)
 	} else {
 		build()
 	}
 	return trigger
 }
 
-func selectBox[T comparable](c *ui.Context, selected *T, options []SelectOption[T], o SelectOptions) ui.Element {
-	k := tok(c)
+func selectBox[T comparable](selected *ui.Signal[T], options []SelectOption[T], o SelectOptions) ui.Element {
+	k := tok()
 	m := inputSize(k, o.Size)
-	sel := ui.SelectBase(c, selected)
+	sel := ui.SelectBase(selected)
 	t := sel.Trigger
 	if o.Disabled {
 		t.Disabled(true)
@@ -64,88 +64,72 @@ func selectBox[T comparable](c *ui.Context, selected *T, options []SelectOption[
 	if o.Label != "" {
 		t.Label(o.Label)
 	}
-	if o.Error != "" {
-		t.Error(o.Error)
+	if o.Error != "" || o.ErrorText != nil {
+		t.Error(o.errorText)
 	}
-	t.Height(m.h).PaddingX(m.px).Gap(m.gap).Radius(m.radius).FontSize(m.font).
-		Justify(ui.SpaceBetween).AlignItems(ui.Center).Background(k.Control).
-		TextColor(k.TextDefault).FocusRing(false).Cursor(ui.CursorPointer).MinWidth(160)
-	switch {
-	case o.Error != "":
-		ring(t, 1, k.Danger)
-		if t.Focused() {
-			t.Shadow(0, 0, 0, 1.5, k.Danger.Alpha(0.5))
+	t.Style(style.Height(m.h)).Style(style.PaddingX(m.px)).Style(style.Gap(m.gap)).Style(style.Radius(m.radius)).Style(style.FontSize(m.font)).
+		Style(style.Justify(style.SpaceBetween)).Style(style.Align(style.Center)).Style(style.Background(k.Control)).
+		Style(style.TextColor(k.TextDefault)).FocusRing(false).Style(style.Cursor(style.CursorPointer)).Style(style.MinWidth(160))
+	t.Style(style.Shadow(func() style.BoxShadow {
+		line := k.Line
+		if o.errorText() != "" {
+			line = k.Danger
 		}
-	case t.FocusVisible():
-		ring(t, 2, k.Brand)
-	case t.Focused() || sel.Open():
-		ring(t, 1.5, k.Focus.Alpha(0.5))
-	default:
-		ring(t, 1, k.Line)
-	}
-	t.Expanded(sel.Open())
-	var chosen *SelectOption[T]
-	for i := range options {
-		if options[i].Value == *selected {
-			chosen = &options[i]
-			break
-		}
-	}
+		return style.BoxShadow{Spread: 1, Color: line}
+	}))
+	focusRing(t, k, m.radius)
 	t.Children(func() {
-		ui.Row(c).Gap(m.gap).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
-			if chosen != nil {
-				if chosen.Icon != nil {
-					icon(c, chosen.Icon, m.icon)
+		ui.Row().Style(style.Gap(m.gap), style.Align(style.Center), style.MinWidth(0), style.Shrink(1)).Children(func() {
+			ui.DynamicOn(selected.Get, func(value T) {
+				for _, opt := range options {
+					if opt.Value == value {
+						if opt.Icon != nil {
+							icon(opt.Icon, m.icon)
+						}
+						ui.Text(opt.Label).Style(style.SingleLine(true))
+						return
+					}
 				}
-				ui.Text(c, chosen.Label).SingleLine()
-			} else {
 				ph := o.Placeholder
 				if ph == "" {
 					ph = Strings.SelectEmpty
 				}
-				ui.Text(c, ph).SingleLine().TextColor(k.TextPlaceholder)
-			}
+				ui.Text(ph).Style(style.SingleLine(true), style.TextColor(k.TextPlaceholder))
+			})
 		})
-		icon(c, phosphor.CaretUpDown, m.icon).TextColor(k.TextSubtle)
+		icon(phosphor.CaretUpDown, m.icon).Style(style.TextColor(k.TextSubtle))
 	})
 	sel.Popup(func(panel ui.Element) {
 		stylePopup(panel, k)
-		panel.Margin(4, 0, 0, 0).PaddingY(6).MinWidth(160).MaxHeight(320)
+		panel.Style(style.Margin(4, 0, 0, 0)).Style(style.PaddingY(6)).Style(style.MinWidth(160)).Style(style.MaxHeight(320))
 		panel.Children(func() {
-			ui.Scroll(c).FillWidth().Children(func() {
+			ui.ScrollView().Style(style.Width(style.Fill)).Children(func() {
 				for i, opt := range options {
 					if opt.Group != "" {
 						if i > 0 {
-							ui.Box(c).Height(1).Margin(4, 0).Background(k.Hairline)
+							ui.Box().Style(style.Height(1), style.Margin(4, 0), style.Background(k.Hairline))
 						}
-						ui.Text(c, opt.Group).Padding(6, 14).FontSize(k.TextSM).FontWeight(600).TextColor(k.TextSubtle).Unselectable()
+						ui.Text(opt.Group).Style(style.Padding(6, 14), style.FontSize(k.TextSM), style.FontWeight(600), style.TextColor(k.TextSubtle)).Unselectable()
 					}
-					item := sel.Item(opt.Value).Row().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).
-						Margin(0, 6).Padding(6, 8).Radius(4).FontSize(k.TextBase).Cursor(ui.CursorPointer)
+					item := sel.Item(opt.Value).Style(style.Direction(style.Horizontal)).Style(style.Gap(8)).Style(style.Align(style.Center)).Style(style.Justify(style.SpaceBetween)).
+						Style(style.Margin(0, 6)).Style(style.Padding(6, 8)).Style(style.Radius(4)).Style(style.FontSize(k.TextBase)).Style(style.Cursor(style.CursorPointer))
 					if opt.Label != "" {
 						item.Label(opt.Label)
 					}
-					if item.Highlighted() {
-						item.Background(k.Tint)
-					}
-					on := opt.Value == *selected
+					item.Style(style.Hover(style.Background(k.Tint)), style.Focused(style.Background(k.Tint)))
 					item.Children(func() {
-						ui.Row(c).Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
+						ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinWidth(0)).Children(func() {
 							if opt.Icon != nil {
-								icon(c, opt.Icon, 16)
+								icon(opt.Icon, 16)
 							}
-							ui.Column(c).MinWidth(0).Children(func() {
-								ui.Text(c, opt.Label).SingleLine()
+							ui.Column().Style(style.MinWidth(0)).Children(func() {
+								ui.Text(opt.Label).Style(style.SingleLine(true))
 								if opt.Description != "" {
-									ui.Text(c, opt.Description).FontSize(k.TextSM).TextColor(k.TextSubtle)
+									ui.Text(opt.Description).Style(style.FontSize(k.TextSM), style.TextColor(k.TextSubtle))
 								}
 							})
 						})
-						if on {
-							icon(c, phosphor.Check, 16)
-						} else {
-							ui.Box(c).Size(16, 16)
-						}
+						ui.Show(func() bool { return opt.Value == selected.Get() }, func() { icon(phosphor.Check, 16) }, func() { ui.Box().Style(style.Width(16), style.Height(16)) })
 					})
 				}
 			})
@@ -158,7 +142,6 @@ func selectBox[T comparable](c *ui.Context, selected *T, options []SelectOption[
 // popover, Kumo's look: the base fill, rounded 8 DIPs in a ring of the
 // line color, over a large soft shadow.
 func stylePopup(panel ui.Element, k *theme.Tokens) {
-	panel.Column().Radius(8).Background(k.Base).TextColor(k.TextDefault).Clip()
-	ring(panel, 1, k.Line)
-	shadowFloat(panel, k)
+	panel.Style(style.Direction(style.Vertical)).Style(style.Radius(8)).Style(style.Background(k.Base)).Style(style.TextColor(k.TextDefault)).Style(style.Overflow(style.Clip))
+	panel.Style(style.Shadow(style.BoxShadow{Spread: 1, Color: k.Line}, style.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: k.ShadowDrop}, style.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: k.ShadowDrop}))
 }

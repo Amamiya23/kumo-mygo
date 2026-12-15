@@ -2,6 +2,7 @@ package kumo
 
 import (
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,6 +17,8 @@ type FieldOptions struct {
 	// Error, when set, replaces the description with an error in the
 	// danger color, and gives the control its error look.
 	Error string
+	// ErrorText supplies a reactive validation message and takes precedence over Error.
+	ErrorText func() string
 	// Optional shows Strings.Optional after the label, as Kumo's
 	// required={false}.
 	Optional bool
@@ -28,36 +31,47 @@ type FieldOptions struct {
 	Horizontal bool
 }
 
+func (o FieldOptions) errorText() string {
+	if o.ErrorText != nil {
+		return o.ErrorText()
+	}
+	return o.Error
+}
+func (o FieldOptions) hasCaption() bool {
+	return o.Label != "" || o.Description != "" || o.Error != "" || o.ErrorText != nil
+}
+
 // Field lays out a form control with its label, description and error, as
 // Kumo's Field: a column 8 DIPs apart, the label in medium weight. control
 // builds the control. Give a control you build yourself its accessible
 // name with Label, as Field cannot reach it.
-func Field(c *ui.Context, o FieldOptions, control func()) ui.Element {
-	k := tok(c)
-	col := ui.Column(c).Gap(8).Role(ui.RoleGroup)
+func Field(o FieldOptions, control func()) ui.Element {
+	k := tok()
+	col := ui.Column().Style(style.Gap(8)).Role(ui.RoleGroup)
 	if o.Label != "" {
 		col.Label(o.Label)
 	}
 	col.Children(func() {
 		if o.Horizontal {
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
 				if o.Label != "" && !o.HideLabel {
-					Label(c, o.Label, LabelOptions{Optional: o.Optional, Tooltip: o.LabelTooltip}).Grow(1)
+					Label(o.Label, LabelOptions{Optional: o.Optional, Tooltip: o.LabelTooltip}).Style(style.Grow(1))
 				}
 				control()
 			})
 		} else {
 			if o.Label != "" && !o.HideLabel {
-				Label(c, o.Label, LabelOptions{Optional: o.Optional, Tooltip: o.LabelTooltip})
+				Label(o.Label, LabelOptions{Optional: o.Optional, Tooltip: o.LabelTooltip})
 			}
 			control()
 		}
-		switch {
-		case o.Error != "":
-			ui.Text(c, o.Error).FontSize(k.TextSM).TextColor(k.TextDanger).LineHeight(1.375).Role(ui.RoleStatus)
-		case o.Description != "":
-			ui.Text(c, o.Description).FontSize(k.TextSM).TextColor(k.TextSubtle).LineHeight(1.375)
-		}
+		ui.Show(func() bool { return o.errorText() != "" }, func() {
+			ui.Text(o.errorText).Style(style.FontSize(k.TextSM), style.TextColor(k.TextDanger), style.LineHeight(1.375)).Role(ui.RoleStatus)
+		}, func() {
+			if o.Description != "" {
+				ui.Text(o.Description).Style(style.FontSize(k.TextSM), style.TextColor(k.TextSubtle), style.LineHeight(1.375))
+			}
+		})
 	})
 	return col
 }
@@ -72,18 +86,18 @@ type LabelOptions struct {
 
 // Label creates a form label, as Kumo's Label: medium weight in the base
 // size, with an optional marker and an info tooltip.
-func Label(c *ui.Context, text string, opts ...LabelOptions) ui.Element {
+func Label(text string, opts ...LabelOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
-	row := ui.Row(c).Gap(4).AlignItems(ui.Center)
+	k := tok()
+	row := ui.Row().Style(style.Gap(4), style.Align(style.Center))
 	row.Children(func() {
-		ui.Text(c, text).FontSize(k.TextBase).FontWeight(500).TextColor(k.TextDefault).Unselectable()
+		ui.Text(text).Style(style.FontSize(k.TextBase), style.FontWeight(500), style.TextColor(k.TextDefault)).Unselectable()
 		if o.Optional {
-			ui.Text(c, Strings.Optional).FontSize(k.TextBase).TextColor(k.TextSubtle).Unselectable()
+			ui.Text(Strings.Optional).Style(style.FontSize(k.TextBase), style.TextColor(k.TextSubtle)).Unselectable()
 		}
 		if o.Tooltip != "" {
-			b := Button(c, Strings.MoreInfo, ButtonOptions{Variant: ButtonGhost, Size: SizeXS, Shape: ShapeSquare, Icon: phosphor.Info, Tooltip: o.Tooltip})
-			b.TextColor(k.TextSubtle)
+			b := Button(Strings.MoreInfo, ButtonOptions{Variant: ButtonGhost, Size: SizeXS, Shape: ShapeSquare, Icon: phosphor.Info, Tooltip: o.Tooltip})
+			b.Style(style.TextColor(k.TextSubtle))
 		}
 	})
 	return row

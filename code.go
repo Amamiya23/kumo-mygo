@@ -1,12 +1,14 @@
 package kumo
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // Code creates code within text, in the monospace font at the small size.
-func Code(c *ui.Context, code string) ui.Element {
-	k := tok(c)
-	return ui.Text(c, code).Font(k.MonoFont).FontSize(k.TextSM).TextColor(k.TextDefault).
-		TextBackground(k.Tint)
+func Code(code string) ui.Element {
+	k := tok()
+	return ui.Text(code).Style(style.Font(k.MonoFont), style.FontSize(k.TextSM), style.TextColor(k.TextDefault), style.TextBackground(k.Tint))
 }
 
 // CodeBlockOptions configures CodeBlock.
@@ -20,21 +22,20 @@ type CodeBlockOptions struct {
 // CodeBlock creates a block of code, as Kumo's CodeBlock: monospace lines
 // 20 DIPs apart in a rounded, bordered panel of the base fill, selectable
 // and kept as written, scrolling sideways when long.
-func CodeBlock(c *ui.Context, code string, opts ...CodeBlockOptions) ui.Element {
+func CodeBlock(code string, opts ...CodeBlockOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
-	panel := ui.Box(c).FillWidth().MinWidth(0).Radius(6).Border(1, k.Fill).Background(k.Base)
+	k := tok()
+	panel := ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Radius(6), style.BorderWidth(1), style.BorderColor(k.Fill), style.Background(k.Base))
 	panel.Children(func() {
-		scroll := ui.Scroll(c).FillWidth()
+		scroll := ui.ScrollView().Style(style.Width(style.Fill))
 		if o.MaxHeight > 0 {
-			scroll.MaxHeight(o.MaxHeight)
+			scroll.Style(style.MaxHeight(o.MaxHeight))
 		}
-		scroll.Padding(10).Children(func() {
-			ui.Text(c, code).Font(k.MonoFont).FontSize(k.TextSM).FixedLineHeight(20).
-				TextColor(k.TextDefault).NoWrap().Selectable()
+		scroll.Style(style.Padding(10)).Children(func() {
+			ui.Text(code).Style(style.Font(k.MonoFont), style.FontSize(k.TextSM), style.FixedLineHeight(20), style.TextColor(k.TextDefault), style.NoWrap(true)).Selectable()
 		})
 		if o.Copy {
-			ui.Box(c).Absolute().Top(4).Right(4).Children(func() { copyButton(c, code, SizeSM) })
+			ui.Box().Style(style.Position(style.Absolute), style.Top(4), style.Right(4)).Children(func() { copyButton(code, SizeSM) })
 		}
 	})
 	return panel
@@ -51,21 +52,21 @@ type ClipboardTextOptions struct {
 // ClipboardText shows a value to copy, as an API token or an ID, in a
 // read-only monospace field with a copy button at its end, as Kumo's
 // ClipboardText.
-func ClipboardText(c *ui.Context, value string, opts ...ClipboardTextOptions) ui.Element {
+func ClipboardText(value string, opts ...ClipboardTextOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
+	k := tok()
 	m := inputSize(k, o.Size)
-	box := ui.Row(c).Height(m.h).AlignItems(ui.Stretch).Radius(m.radius).Background(k.Base).Clip()
+	box := ui.Row().Style(style.Height(m.h), style.Align(style.Stretch), style.Radius(m.radius), style.Background(k.Base), style.Overflow(style.Clip))
 	ring(box, 1, k.Line)
 	if o.Label != "" {
 		box.Role(ui.RoleGroup).Label(o.Label)
 	}
 	box.Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).PaddingX(m.px).Children(func() {
-			ui.Text(c, value).Font(k.MonoFont).FontSize(m.font - 1).SingleLine().Selectable().TextColor(k.TextDefault)
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Padding(0, m.px, 0, m.px)).Children(func() {
+			ui.Text(value).Style(style.Font(k.MonoFont), style.FontSize(m.font-1), style.SingleLine(true), style.TextColor(k.TextDefault)).Selectable()
 		})
-		ui.Row(c).AlignItems(ui.Center).PaddingX(4).BorderWidth(0, 0, 0, 1).BorderColor(k.Line).Children(func() {
-			copyButton(c, value, SizeSM)
+		ui.Row().Style(style.Align(style.Center), style.Padding(0, 4, 0, 4), style.BorderColor(k.Line), style.BorderWidth(0, 0, 0, 1)).Children(func() {
+			copyButton(value, SizeSM)
 		})
 	})
 	return box

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,8 +25,8 @@ type EmptyOptions struct {
 // Empty creates an empty state, as Kumo's Empty: a rounded, bordered
 // panel centering an icon, a title, a description, a command to copy and
 // actions.
-func Empty(c *ui.Context, o EmptyOptions) ui.Element {
-	k := tok(c)
+func Empty(o EmptyOptions) ui.Element {
+	k := tok()
 	py, px, gap := float32(64), float32(40), float32(24)
 	switch o.Size {
 	case SizeXS, SizeSM:
@@ -33,69 +34,73 @@ func Empty(c *ui.Context, o EmptyOptions) ui.Element {
 	case SizeLG:
 		py, px, gap = 80, 48, 32
 	}
-	panel := ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(py, px).Gap(gap).
-		Radius(12).Border(1, k.Fill).Background(k.Control).TextColor(k.TextDefault)
+	panel := ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(py, px), style.Gap(gap), style.Radius(12), style.BorderWidth(1), style.BorderColor(k.Fill), style.Background(k.Control), style.TextColor(k.TextDefault))
 	panel.Children(func() {
 		if o.Icon != nil {
-			icon(c, o.Icon, 48).TextColor(k.TextSubtle)
+			icon(o.Icon, 48).Style(style.TextColor(k.TextSubtle))
 		}
 		if o.Title != "" || o.Description != "" {
-			ui.Column(c).AlignItems(ui.Center).Gap(10).MaxWidth(560).Children(func() {
+			ui.Column().Style(style.Align(style.Center), style.Gap(10), style.MaxWidth(560)).Children(func() {
 				if o.Title != "" {
-					ui.Text(c, o.Title).FontSize(k.TextLG).FontWeight(600).TextAlign(ui.Center).Level(2)
+					ui.Text(o.Title).Style(style.FontSize(k.TextLG), style.FontWeight(600), style.TextAlign(style.Center)).Level(2)
 				}
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(k.TextBase).TextColor(k.TextSubtle).TextAlign(ui.Center).LineHeight(1.5)
+					ui.Text(o.Description).Style(style.FontSize(k.TextBase), style.TextColor(k.TextSubtle), style.TextAlign(style.Center), style.LineHeight(1.5))
 				}
 			})
 		}
 		if o.CommandLine != "" {
-			commandLine(c, o.CommandLine)
+			commandLine(o.CommandLine)
 		}
 		if o.Contents != nil {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(o.Contents)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(o.Contents)
 		}
 	})
 	return panel
 }
 
 // commandLine shows a command in a monospace pill with a copy button.
-func commandLine(c *ui.Context, cmd string) {
-	k := tok(c)
-	pill := ui.Row(c).Height(40).MaxWidthPercent(80).AlignItems(ui.Center).Gap(8).
-		Padding(0, 8, 0, 12).Radius(8).Background(k.Overlay).Font(k.MonoFont)
+func commandLine(cmd string) {
+	k := tok()
+	pill := ui.Row().Style(style.Height(40), style.MaxWidth(style.Percent(80)), style.Align(style.Center), style.Gap(8), style.Padding(0, 8, 0, 12), style.Radius(8), style.Background(k.Overlay), style.Font(k.MonoFont))
 	ring(pill, 1, k.Line)
 	shadowXS(pill)
 	pill.Children(func() {
-		ui.Text(c, "$").TextColor(k.TextSubtle).Unselectable()
-		ui.Text(c, cmd).SingleLine().Selectable().Shrink(1).MinWidth(0)
-		copyButton(c, cmd, SizeSM)
+		ui.Text("$").Style(style.TextColor(k.TextSubtle)).Unselectable()
+		ui.Text(cmd).Style(style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).Selectable()
+		copyButton(cmd, SizeSM)
 	})
 }
 
 // copyButton is a ghost icon button copying text, which shows a check for
 // a moment after.
-func copyButton(c *ui.Context, text string, size Size) ui.Element {
-	k := tok(c)
-	holder := ui.Box(c)
-	copied := ui.Local(holder, "copied", func() time.Time { return time.Time{} })
-	recent := !copied.IsZero() && c.Now().Sub(*copied) < 1500*time.Millisecond
-	var b ui.Element
-	holder.Children(func() {
-		label, ic := Strings.Copy, IconFunc(phosphor.Copy)
-		if recent {
-			label, ic = Strings.Copied, phosphor.Check
+func copyButton(text string, size Size) ui.Element {
+	c := ui.Current()
+	k := tok()
+	copied := ui.NewSignal(false)
+	btn := ui.ButtonBase().Label(func() string {
+		if copied.Get() {
+			return Strings.Copied
 		}
-		b = Button(c, label, ButtonOptions{Variant: ButtonGhost, Size: size, Shape: ShapeSquare, Icon: ic})
-		if recent {
-			b.TextColor(k.TextSuccess)
-			c.After(1500*time.Millisecond - c.Now().Sub(*copied))
-		}
-		if b.Clicked() {
-			c.WriteClipboard(text)
-			*copied = c.Now()
-			c.Announce(Strings.Copied)
+		return Strings.Copy
+	})
+	StyleButton(btn, ButtonOptions{Variant: ButtonGhost, Size: size, Shape: ShapeSquare})
+	btn.Style(style.When(copied, style.TextColor(k.TextSuccess)))
+	btn.Children(func() { ui.Show(copied, func() { icon(phosphor.Check, 12) }, func() { icon(phosphor.Copy, 12) }) })
+	var cancel func()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
 		}
 	})
-	return b
+	btn.OnClick(func() {
+		c.WriteClipboard(text)
+		copied.Set(true)
+		c.Announce(Strings.Copied)
+		if cancel != nil {
+			cancel()
+		}
+		cancel = c.After(1500*time.Millisecond, func() { copied.Set(false) })
+	})
+	return btn
 }

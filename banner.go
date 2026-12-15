@@ -2,6 +2,7 @@ package kumo
 
 import (
 	"github.com/amigoer/kumo-mygo/icons/phosphor"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,12 +40,12 @@ type BannerOptions struct {
 // Banner creates a full-width message bar, as Kumo's Banner: a tinted,
 // rounded strip in the color of its variant.
 //
-//	kumo.Banner(c, kumo.BannerOptions{Variant: kumo.BannerAlert, Icon: phosphor.Warning,
+//	kumo.Banner(kumo.BannerOptions{Variant: kumo.BannerAlert, Icon: phosphor.Warning,
 //		Title: "Usage limit near", Description: "You've used 92% of this month's requests."})
-func Banner(c *ui.Context, o BannerOptions) ui.Element {
-	k := tok(c)
+func Banner(o BannerOptions) ui.Element {
+	k := tok()
 	compact := o.Size == SizeSM || o.Size == SizeXS
-	var bg, fg, ic ui.Color
+	var bg, fg, ic style.Color
 	switch o.Variant {
 	case BannerAlert:
 		bg, fg, ic = k.WarningTint, k.TextWarning, k.Warning
@@ -55,45 +56,45 @@ func Banner(c *ui.Context, o BannerOptions) ui.Element {
 	default:
 		bg, fg, ic = k.InfoTint, k.TextInfo, k.Info
 	}
-	row := ui.Row(c).Background(bg).TextColor(fg).Role(ui.RoleStatus)
+	row := ui.Row().Style(style.Background(bg), style.TextColor(fg)).Role(ui.RoleStatus)
 	font := k.TextBase
 	if compact {
-		row.AlignItems(ui.Center).Gap(8).Radius(6).Padding(8, 12)
+		row.Style(style.Align(style.Center)).Style(style.Gap(8)).Style(style.Radius(6)).Style(style.Padding(8, 12))
 		font = k.TextSM
 	} else {
-		row.AlignItems(ui.Start).Gap(12).Radius(8).Padding(12, 16)
+		row.Style(style.Align(style.Start)).Style(style.Gap(12)).Style(style.Radius(8)).Style(style.Padding(12, 16))
 	}
-	row.FontSize(font)
+	row.Style(style.FontSize(font))
 	if o.Title != "" {
 		row.Label(o.Title)
 	}
 	row.Children(func() {
 		if o.Icon != nil {
 			h := font * 1.375
-			ui.Box(c).Height(h).Center().Shrink(0).TextColor(ic).Children(func() { icon(c, o.Icon, 16) })
+			ui.Box().Style(style.Height(h), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.TextColor(ic)).Children(func() { icon(o.Icon, 16) })
 		}
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(12).Children(func() {
-			text := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(12)).Children(func() {
+			text := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2))
 			if compact {
-				text.Row().Wrap().GapX(6).AlignItems(ui.Baseline)
+				text.Style(style.Direction(style.Horizontal)).Style(style.Wrap(true)).Style(style.GapX(6)).Style(style.Align(style.Baseline))
 			}
 			text.Children(func() {
 				if o.Title != "" {
-					ui.Text(c, o.Title).FontWeight(500).LineHeight(1.375)
+					ui.Text(o.Title).Style(style.FontWeight(500), style.LineHeight(1.375))
 				}
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(k.TextSM).LineHeight(1.375)
+					ui.Text(o.Description).Style(style.FontSize(k.TextSM), style.LineHeight(1.375))
 				}
 			})
 			if o.Action != nil {
-				ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(o.Action)
+				ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(o.Action)
 			}
 			if o.OnDismiss != nil {
-				b := Button(c, Strings.Close, ButtonOptions{Variant: ButtonGhost, Size: SizeSM, Shape: ShapeSquare, Icon: phosphor.X})
-				b.TextColor(fg)
-				if b.Clicked() {
+				b := Button(Strings.Close, ButtonOptions{Variant: ButtonGhost, Size: SizeSM, Shape: ShapeSquare, Icon: phosphor.X})
+				b.Style(style.TextColor(fg))
+				b.OnClick(func() {
 					o.OnDismiss()
-				}
+				})
 			}
 		})
 	})

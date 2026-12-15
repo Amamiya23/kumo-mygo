@@ -2,6 +2,7 @@ package kumo
 
 import (
 	"github.com/amigoer/kumo-mygo/theme"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -9,7 +10,7 @@ import (
 type CheckboxOptions struct {
 	// Indeterminate draws a dash, for a box over a group of which some are
 	// checked; assistive technology hears "mixed". A click still toggles
-	// *checked.
+	// checked.
 	Indeterminate bool
 	// Error rings the box in the danger color.
 	Error bool
@@ -27,11 +28,11 @@ type CheckboxOptions struct {
 // Checkbox creates a check box toggling *checked, with a label, as Kumo's
 // Checkbox: a 16 DIP square, filled with the contrast color and checked in
 // the inverse text color. The label is the accessible name; a click on it
-// toggles the box too. Changed reports a click.
-func Checkbox(c *ui.Context, checked *bool, label string, opts ...CheckboxOptions) ui.Element {
+// toggles the box too. The signal follows user changes.
+func Checkbox(checked *ui.Signal[bool], label string, opts ...CheckboxOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
-	row := ui.CheckboxBase(c, checked).Gap(8).AlignItems(ui.Start).FocusRing(false).Cursor(ui.CursorPointer)
+	k := tok()
+	row := ui.CheckboxBase(checked).Style(style.Gap(8), style.Align(style.Start), style.Cursor(style.CursorPointer)).FocusRing(false)
 	if o.Disabled {
 		row.Disabled(true)
 	}
@@ -39,42 +40,45 @@ func Checkbox(c *ui.Context, checked *bool, label string, opts ...CheckboxOption
 		row.Label(label)
 	}
 	if o.Indeterminate {
-		row.Mixed()
+		row.AccessMixed(true)
 	}
 	if o.Description != "" {
 		row.Description(o.Description)
 	}
 	if o.LabelFirst {
-		row.Reverse().Justify(ui.End)
+		row.Style(style.Reverse(true)).Style(style.Justify(style.End))
 	}
-	on := *checked || o.Indeterminate
+	on := func() bool { return checked.Get() || o.Indeterminate }
 	if o.Card {
-		styleChoiceCard(row, k, *checked, o.Error)
+		styleChoiceCard(row, k, checked.Get, o.Error)
 	}
-	focus := row.FocusVisible()
+	focusRing(row, k, 4)
 	row.Children(func() {
-		box := ui.Box(c).Size(16, 16).Radius(4).Shrink(0).PassThrough()
+		box := ui.Box().Style(style.Width(16), style.Height(16), style.Radius(4), style.NoShrink(true)).PassThrough(true)
 		if label != "" {
-			box.Margin(2, 0, 0, 0)
+			box.Style(style.Margin(2, 0, 0, 0))
 		}
 		line := k.Hairline
 		if o.Error {
 			line = k.Danger
 		}
-		if on {
-			box.Background(k.Contrast)
-			line = k.Contrast
-		} else {
-			box.Background(k.Base)
-		}
-		ring(box, 1, line)
-		if focus {
-			ring(box, 2, k.Brand)
-		}
+		box.Style(style.Background(func() style.Color {
+			if on() {
+				return k.Contrast
+			}
+			return k.Base
+		}),
+			style.Shadow(func() style.BoxShadow {
+				if on() {
+					return style.BoxShadow{Spread: 1, Color: k.Contrast}
+				}
+				return style.BoxShadow{Spread: 1, Color: line}
+			}))
 		mixed := o.Indeterminate
 		ink := k.TextInverse
+		ui.Effect(func() { _ = checked.Get(); box.Repaint() })
 		box.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if !on {
+			if !(checked.Peek() || o.Indeterminate) {
 				return
 			}
 			// Phosphor's bold check and minus at 12 DIPs, centered.
@@ -89,12 +93,12 @@ func Checkbox(c *ui.Context, checked *bool, label string, opts ...CheckboxOption
 			p.StrokePath(&path, 1.75, ink)
 		})
 		if label != "" || o.Description != "" {
-			ui.Column(c).Gap(2).Shrink(1).Children(func() {
+			ui.Column().Style(style.Gap(2), style.Shrink(1)).Children(func() {
 				if label != "" {
-					ui.Text(c, label).FontSize(k.TextBase).FontWeight(500).TextColor(k.TextDefault)
+					ui.Text(label).Style(style.FontSize(k.TextBase), style.FontWeight(500), style.TextColor(k.TextDefault))
 				}
 				if o.Description != "" {
-					ui.Text(c, o.Description).FontSize(k.TextSM).TextColor(k.TextSubtle).LineHeight(1.375)
+					ui.Text(o.Description).Style(style.FontSize(k.TextSM), style.TextColor(k.TextSubtle), style.LineHeight(1.375))
 				}
 			})
 		}
@@ -103,18 +107,22 @@ func Checkbox(c *ui.Context, checked *bool, label string, opts ...CheckboxOption
 }
 
 // styleChoiceCard gives a checkbox or radio row Kumo's card appearance.
-func styleChoiceCard(row ui.Element, k *theme.Tokens, on, invalid bool) {
+func styleChoiceCard(row ui.Element, k *theme.Tokens, on func() bool, invalid bool) {
 	bg, border := k.Base, k.Hairline
-	switch {
-	case on:
-		bg, border = k.Tint, k.Interact
-	case row.Hovered() && !row.IsDisabled():
-		bg = k.Elevated
-	}
+
 	if invalid {
 		border = k.Danger
 	}
-	row.Gap(12).Padding(12).Radius(8).Background(bg).Border(1, border)
+	row.Style(style.Gap(12), style.Padding(12), style.Radius(8), style.Background(bg), style.BorderWidth(1), style.BorderColor(border),
+		style.Hover(style.Background(k.Elevated)), style.Checked(style.Background(k.Tint)))
+	if !invalid {
+		row.Style(style.BorderColor(func() style.Color {
+			if on() {
+				return k.Interact
+			}
+			return border
+		}))
+	}
 }
 
 // CheckboxGroupOptions configures CheckboxGroup and RadioGroup.
@@ -130,30 +138,30 @@ type CheckboxGroupOptions struct {
 
 // CheckboxGroup lays out the checkboxes fn builds under a legend, as Kumo's
 // Checkbox.Group: a column of items 8 DIPs apart, 16 below the legend.
-func CheckboxGroup(c *ui.Context, o CheckboxGroupOptions, fn func()) ui.Element {
-	return choiceGroup(c, o, ui.RoleGroup, fn)
+func CheckboxGroup(o CheckboxGroupOptions, fn func()) ui.Element {
+	return choiceGroup(o, ui.RoleGroup, fn)
 }
 
-func choiceGroup(c *ui.Context, o CheckboxGroupOptions, role ui.Role, fn func()) ui.Element {
-	k := tok(c)
-	col := ui.Column(c).Gap(16).Role(role)
+func choiceGroup(o CheckboxGroupOptions, role ui.AccessRole, fn func()) ui.Element {
+	k := tok()
+	col := ui.Column().Style(style.Gap(16)).Role(role)
 	if o.Legend != "" {
 		col.Label(o.Legend)
 	}
 	col.Children(func() {
 		if o.Legend != "" {
-			ui.Text(c, o.Legend).FontSize(k.TextBase).FontWeight(500).TextColor(k.TextDefault).Unselectable()
+			ui.Text(o.Legend).Style(style.FontSize(k.TextBase), style.FontWeight(500), style.TextColor(k.TextDefault)).Unselectable()
 		}
-		items := ui.Column(c).Gap(8)
+		items := ui.Column().Style(style.Gap(8))
 		if o.Horizontal {
-			items.Row().Wrap().Gap(16)
+			items.Style(style.Direction(style.Horizontal)).Style(style.Wrap(true)).Style(style.Gap(16))
 		}
 		items.Children(fn)
 		switch {
 		case o.Error != "":
-			ui.Text(c, o.Error).FontSize(k.TextSM).TextColor(k.TextDanger).Role(ui.RoleStatus)
+			ui.Text(o.Error).Style(style.FontSize(k.TextSM), style.TextColor(k.TextDanger)).Role(ui.RoleStatus)
 		case o.Description != "":
-			ui.Text(c, o.Description).FontSize(k.TextSM).TextColor(k.TextSubtle)
+			ui.Text(o.Description).Style(style.FontSize(k.TextSM), style.TextColor(k.TextSubtle))
 		}
 	})
 	return col

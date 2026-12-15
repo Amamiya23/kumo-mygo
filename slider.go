@@ -3,6 +3,7 @@ package kumo
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,11 +29,11 @@ type SliderOptions struct {
 // Slider creates Kumo's slider setting *value: a recessed track whose
 // filled part, a raised panel, ends in a grip the pointer drags, with the
 // value in a badge under it while it is dragged or focused. The arrows,
-// Home and End move it too. It returns the slider, whose Changed reports a
-// new value.
-func Slider(c *ui.Context, value *float64, opts ...SliderOptions) ui.Element {
+// Home and End move it too. It returns the slider, whose signal follows user changes.
+func Slider(value *ui.Signal[float64], opts ...SliderOptions) ui.Element {
+	c := ui.Current()
 	o := first(opts)
-	k := tok(c)
+	k := tok()
 	lo, hi := o.Min, o.Max
 	if lo == 0 && hi == 0 {
 		hi = 100
@@ -51,32 +52,29 @@ func Slider(c *ui.Context, value *float64, opts ...SliderOptions) ui.Element {
 	}
 	const pad, thumb = 3, 16
 	var s ui.Element
-	col := ui.Column(c).FillWidth().Gap(8).FontSize(font)
+	col := ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.FontSize(font))
 	col.Children(func() {
 		if o.Label != "" {
-			ui.Text(c, o.Label).FontWeight(500).TextColor(k.TextDefault)
+			ui.Text(o.Label).Style(style.FontWeight(500), style.TextColor(k.TextDefault))
 		}
-		s = ui.SliderBase(c, value, lo, hi).Step(step).FillWidth().Height(h).
-			PaddingX(pad + thumb/2).FocusRing(false).Cursor(ui.CursorGrab)
+		s = ui.SliderBase(value, lo, hi, ui.SliderOptions{Step: step}).Style(style.Width(style.Fill), style.Height(h), style.Padding(0, pad+thumb/2, 0, pad+thumb/2), style.Cursor(style.CursorGrab)).FocusRing(false)
 		if o.Disabled {
 			s.Disabled(true)
 		}
 		if o.Label != "" {
 			s.Label(o.Label)
 		}
-		s.Value(format(*value))
-		dragging := s.Dragging()
-		if dragging {
-			s.Cursor(ui.CursorGrabbing)
-		}
-		frac := float32(0)
-		if hi > lo {
-			frac = float32((max(lo, min(*value, hi)) - lo) / (hi - lo))
-		}
-		rtl := c.Direction() == ui.RightToLeft
-		focus := s.FocusVisible()
-		recessed, line, overlay, grip, focusCol, drop := k.Recessed, k.Line, k.Overlay, k.Contrast.Alpha(0.25), k.Focus, k.ShadowDrop
+		s.Value(func() string { return format(value.Get()) })
+		rtl := ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft })
+		focusRing(s, k, outer)
+		ui.Effect(func() { _ = value.Get(); s.Repaint() })
+		recessed, line, overlay, grip, drop := k.Recessed, k.Line, k.Overlay, k.Contrast.Alpha(0.25), k.ShadowDrop
 		s.Draw(func(p *ui.Painter, r ui.Rect) {
+			frac := float32(0)
+			if hi > lo {
+				frac = float32((max(lo, min(value.Peek(), hi)) - lo) / (hi - lo))
+			}
+
 			p.Shadow(r, outer, 0, 0, 0, 1, line)
 			p.Fill(r, recessed, outer)
 			travel := r.W - 2*pad - thumb
@@ -92,37 +90,20 @@ func Slider(c *ui.Context, value *float64, opts ...SliderOptions) ui.Element {
 			p.Shadow(fill, inner, 0, 0, 0, 1, line)
 			p.Fill(fill, overlay, inner)
 			t := ui.Rect{X: x, Y: r.Y + pad, W: thumb, H: r.H - 2*pad}
-			if focus {
-				p.Shadow(t, inner, 0, 0, 0, 2, focusCol)
-			}
+
 			gh := t.H / 2
 			p.Fill(ui.Rect{X: t.X + t.W/2 - 1, Y: t.Y + (t.H-gh)/2, W: 2, H: gh}, grip, 1)
 		})
-		if (dragging || focus) && !o.Disabled {
-			badge := format(*value)
-			inv, contrast := k.TextInverse, k.Contrast
-			s.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				travel := r.W - 2*pad - thumb
-				x := r.X + pad + travel*frac + thumb/2
-				if rtl {
-					x = r.X + pad + travel*(1-frac) + thumb/2
-				}
-				span := ui.Span{Text: badge, Size: font, Weight: 500, Color: inv}
-				w, th := p.MeasureText(0, span)
-				b := ui.Rect{X: x - w/2 - 6, Y: r.Y + r.H + 11, W: w + 12, H: th + 2}
-				p.Fill(b, contrast, 4)
-				p.RichText(b.X+6, b.Y+1, 0, span)
-			})
-		}
+		s.Tooltip(func() string { return format(value.Get()) })
 		if !o.HideBounds {
-			ui.Row(c).Justify(ui.SpaceBetween).TextColor(k.TextSubtle).FontFeatures("tnum").Children(func() {
-				ui.Text(c, format(lo))
-				ui.Text(c, format(hi))
+			ui.Row().Style(style.Justify(style.SpaceBetween), style.TextColor(k.TextSubtle), style.FontFeatures("tnum")).Children(func() {
+				ui.Text(format(lo))
+				ui.Text(format(hi))
 			})
 		}
 	})
 	if o.Disabled {
-		col.Opacity(0.5)
+		col.Style(ui.LiveOpacity(0.5))
 	}
 	return s
 }

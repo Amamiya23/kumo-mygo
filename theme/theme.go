@@ -21,7 +21,7 @@ type cacheKey struct {
 // Use replaces the tokens of the light and the dark appearance for the whole
 // app, as a brand of your own over Kumo's: start from Light and Dark and
 // change what differs. A nil argument keeps that appearance as it is. Call
-// it before the first window, or call Context.Invalidate after it.
+// it before the first window.
 //
 //	l, d := theme.Light(), theme.Dark()
 //	l.Brand, d.Brand = ui.Hex("#7c3aed"), ui.Hex("#8b5cf6")
@@ -46,9 +46,9 @@ func Use(l, d *Tokens) {
 // Of returns the tokens for the frame's appearance: the dark ones when the
 // frame's theme is dark (c.Theme().Dark), the light ones otherwise. Like
 // MyGo's own theme, they follow the desktop's higher contrast, darkening
-// lines and secondary text, and its text scale. Components call it every
-// frame; the result is shared, so treat it as read-only.
-func Of(c *ui.Context) *Tokens {
+// lines and secondary text, and its text scale. The result is shared, so treat it as read-only.
+func Of() *Tokens {
+	c := ui.Current()
 	p := c.Preferences()
 	key := cacheKey{dark: c.Theme().Dark, contrast: p.HighContrast, scale: p.TextScale}
 	if key.scale <= 0 {
@@ -89,13 +89,14 @@ func derive(key cacheKey) *Tokens {
 // Kumo returns a MyGo theme made from the tokens of the frame's appearance,
 // so that MyGo's own widgets, scroll bars, menus, focus rings and toasts
 // match Kumo's components. Its signature fits a shell's Theme option.
-func Kumo(c *ui.Context) *ui.Theme {
+func Kumo() *ui.Theme {
+	c := ui.Current()
 	p := c.Preferences()
 	key := cacheKey{dark: c.Theme().Dark, contrast: p.HighContrast, scale: p.TextScale}
 	if key.scale <= 0 {
 		key.scale = 1
 	}
-	tok := Of(c)
+	tok := Of()
 	mu.Lock()
 	defer mu.Unlock()
 	if t, ok := uiThemeCached[key]; ok {
@@ -141,7 +142,26 @@ func UITheme(k *Tokens) *ui.Theme {
 	return t
 }
 
-// Apply installs Kumo's MyGo theme for the current frame. Call it first in
-// the root view, before creating any widget: SetTheme affects only what is
-// built after it. MyGo reruns the view as the appearance changes.
-func Apply(c *ui.Context) { c.SetTheme(Kumo(c)) }
+// Apply installs Kumo palettes for the window and keeps system appearance enabled.
+func Apply() {
+	c := ui.Current()
+	p := ui.Untrack(c.Preferences)
+	scale := p.TextScale
+	if scale <= 0 {
+		scale = 1
+	}
+	mu.Lock()
+	l, d := derive(cacheKey{false, p.HighContrast, scale}), derive(cacheKey{true, p.HighContrast, scale})
+	mu.Unlock()
+	c.SetThemes(UITheme(l), UITheme(d))
+}
+
+// Follow builds Kumo content and remounts it when the window appearance,
+// contrast or text scale changes. Keep app signals outside build.
+func Follow(build func()) {
+	c := ui.Current()
+	ui.DynamicOn(func() cacheKey {
+		p := c.Preferences()
+		return cacheKey{c.Theme().Dark, p.HighContrast, p.TextScale}
+	}, func(cacheKey) { build() })
+}

@@ -1,6 +1,9 @@
 package kumo
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // BadgeVariant is a badge's color, as Kumo's Badge variant prop.
 type BadgeVariant int
@@ -40,18 +43,17 @@ type BadgeOptions struct {
 
 // Badge creates a small pill of text, as Kumo's Badge: 12 DIP medium text,
 // 8 DIPs of padding across, fully rounded.
-func Badge(c *ui.Context, text string, opts ...BadgeOptions) ui.Element {
+func Badge(text string, opts ...BadgeOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
-	b := ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(2, 8).Radius(999).Shrink(0).
-		FontSize(k.TextXS).FontWeight(500).AlignSelf(ui.Start)
+	k := tok()
+	b := ui.Row().Style(style.Align(style.Center), style.Gap(4), style.Padding(2, 8), style.Radius(999), style.NoShrink(true), style.FontSize(k.TextXS), style.FixedLineHeight(16*k.TextXS/12), style.FontWeight(500), style.AlignSelf(style.Start))
 	if o.Icon != nil {
-		b.PaddingStart(6)
+		b.Style(style.PaddingStart(6))
 	}
-	var dot ui.Color
-	white, black := ui.Hex("#ffffff"), ui.Hex("#000000")
+	var dot style.Color
+	white, black := style.Hex("#ffffff"), style.Hex("#000000")
 	if o.Dot {
-		b.Gap(6).TextColor(k.TextDefault)
+		b.Style(style.Gap(6)).Style(style.TextColor(k.TextDefault))
 		ring(b, 1, k.Hairline)
 		switch o.Variant {
 		case BadgeSuccess:
@@ -64,12 +66,12 @@ func Badge(c *ui.Context, text string, opts ...BadgeOptions) ui.Element {
 			dot = k.BadgeNeutral
 		}
 	} else {
-		var bg, fg ui.Color
+		var bg, fg style.Color
 		switch o.Variant {
 		case BadgePrimary:
 			bg, fg = k.BadgeInverted, k.TextBadgeInverted
 		case BadgeSecondary:
-			bg, fg = k.Fill, k.TextBadgeNeutralSubtle
+			bg, fg = k.BadgeSecondary, k.TextBadgeNeutralSubtle
 		case BadgeError:
 			bg, fg = k.DangerTint, k.Danger
 		case BadgeWarning:
@@ -82,10 +84,10 @@ func Badge(c *ui.Context, text string, opts ...BadgeOptions) ui.Element {
 			bg, fg = k.BadgeRed, white
 		case BadgeBeta:
 			fg = k.TextLink
-			b.Border(1, k.Brand).BorderStyle(ui.BorderDashed)
+			b.Style(style.BorderWidth(1), style.BorderColor(k.Brand)).Style(style.BorderStyle(style.Dashed))
 		case BadgeOutline:
 			bg, fg = k.Base, k.TextDefault
-			b.Border(1, k.Fill)
+			b.Style(style.BorderWidth(1), style.BorderColor(k.Fill))
 		case BadgeGreen:
 			bg, fg = k.BadgeGreen, white
 		case BadgeNeutral:
@@ -101,16 +103,16 @@ func Badge(c *ui.Context, text string, opts ...BadgeOptions) ui.Element {
 		case BadgeBlue:
 			bg, fg = k.BadgeBlue, white
 		}
-		b.Background(bg).TextColor(fg)
+		b.Style(style.Background(bg)).Style(style.TextColor(fg))
 	}
 	b.Children(func() {
 		if dot.A != 0 {
-			ui.Box(c).Size(7, 7).Radius(4).Background(dot).Shrink(0)
+			ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(dot), style.NoShrink(true))
 		}
 		if o.Icon != nil {
-			icon(c, o.Icon, 12)
+			icon(o.Icon, 12)
 		}
-		ui.Text(c, text).SingleLine()
+		ui.Text(text).Style(style.SingleLine(true))
 	})
 	return b
 }

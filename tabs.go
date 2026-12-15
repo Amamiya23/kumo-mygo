@@ -1,9 +1,9 @@
 package kumo
 
 import (
-	"time"
-
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"time"
 )
 
 // TabsVariant is the look of a tab list.
@@ -20,119 +20,101 @@ const (
 // TabsOptions configures Tabs.
 type TabsOptions struct {
 	Variant TabsVariant
-	// Size is SizeBase (36 DIPs) or SizeSM (26 DIPs, as a small Input).
+	// Size is SizeBase (32 DIPs) or SizeSM (22 DIPs).
 	Size Size
 	// Label names the tab list for assistive technology.
 	Label string
 }
 
-const tabsSlide = 200 * time.Millisecond
+// TabItem is a tab label and its native disabled state.
+type TabItem struct {
+	Label    string
+	Disabled bool
+}
 
-// Tabs creates a row of tabs showing labels, of which *selected is the
-// index of the one chosen, as Kumo's Tabs: the indicator slides to the tab
-// chosen. A click chooses a tab, as do the arrows, Home and End; the
-// List's Changed reports a new choice. Build the chosen page below it from
-// *selected.
-func Tabs(c *ui.Context, selected *int, labels []string, opts ...TabsOptions) ui.TabsParts {
-	o := first(opts)
-	k := tok(c)
+// Tabs creates tabs from labels. Change selected to switch pages.
+func Tabs(selected *ui.Signal[int], labels []string, opts ...TabsOptions) *ui.TabsParts {
+	items := make([]TabItem, len(labels))
+	for i, label := range labels {
+		items[i].Label = label
+	}
+	return TabsItems(selected, items, opts...)
+}
+
+// TabsItems exposes per-tab disabled state. Native keyboard navigation skips disabled tabs.
+func TabsItems(selected *ui.Signal[int], items []TabItem, opts ...TabsOptions) *ui.TabsParts {
+	o, k := first(opts), tok()
+	tabs := ui.TabsBase(selected)
 	sm := o.Size == SizeSM || o.Size == SizeXS
-	tabs := ui.TabsBase(c, selected, len(labels))
-	list := tabs.List.FontWeight(500).AlignSelf(ui.Start).MaxWidthPercent(100)
+	font, h, r := k.TextBase, float32(32), float32(6)
+	if sm {
+		font, h, r = k.TextXS, 22, 4
+	}
+	list := tabs.List.Style(style.FontWeight(500), style.FontSize(font), style.AlignSelf(style.Start), style.MaxWidth(style.Percent(100)), style.Align(style.Stretch))
 	if o.Label != "" {
 		list.Label(o.Label)
 	}
-	font := k.TextBase
-	if sm {
-		font = k.TextXS
-	}
-	list.FontSize(font)
-	segmented := o.Variant == TabsSegmented
-	if segmented {
-		h, r := float32(36), float32(8)
-		if sm {
-			h, r = 26, 6
-		}
-		list.Height(h).Radius(r).Background(k.Recessed).PaddingX(2).AlignItems(ui.Stretch)
-		ring(list, 1, k.Hairline.Alpha(0.7))
+	if o.Variant == TabsSegmented {
+		list.Style(style.Height(h), style.Radius(r), style.Background(k.Recessed))
+		ring(list, 1, k.Hairline.Alpha(.7))
 	} else {
-		h := float32(30)
-		if sm {
-			h = 26
-		}
-		list.Height(h+8).Gap(16).PaddingY(0).AlignItems(ui.Stretch).
-			BorderWidth(0, 0, 1, 0).BorderColor(k.Hairline)
+		list.Style(style.Height(h+6), style.Gap(16), style.BorderWidth(0, 0, 1, 0), style.BorderColor(k.Hairline))
 	}
-	var active ui.Element
+	nodes := make([]ui.Element, 0, len(items))
 	list.Children(func() {
-		for i, label := range labels {
-			tab := tabs.Tab(i).AlignItems(ui.Center).FocusRing(false).Cursor(ui.CursorPointer)
-			on := i == *selected
-			hover := tab.Hovered() && !tab.IsDisabled()
-			fg := k.TextSubtle
-			if on || hover {
-				fg = k.TextDefault
-			}
-			tab.TextColor(fg)
-			if segmented {
-				px, r := float32(10), float32(6)
-				if sm {
-					px, r = 8, 4
-				}
-				tab.PaddingX(px).MarginY(2).Radius(r)
+		for _, it := range items {
+			tab := tabs.Tab().Label(it.Label).Disabled(it.Disabled).Style(style.Align(style.Center), style.Cursor(style.CursorPointer), style.Radius(r), style.PaddingX(10),
+				style.TextColor(k.TextSubtle), style.Hover(style.TextColor(k.TextDefault)))
+			if o.Variant == TabsSegmented {
+				tab.Style(style.Checked(style.TextColor(k.TextDefault)))
 			} else {
-				tab.Padding(0, 8).MarginY(0).Radius(4).Margin(0, 0, 8, 0)
-				if sm {
-					tab.PaddingX(6)
-				}
-				if hover {
-					tab.Background(k.Tint)
-				}
-				if !on {
-					tab.FontWeight(400)
-				}
+				tab.Style(style.Hover(style.Background(k.Tint)), style.Checked(style.TextColor(k.TextDefault)))
 			}
-			if tab.FocusVisible() {
-				tab.InsetShadow(0, 0, 0, 2, k.Brand)
-			}
-			if on {
-				active = tab
-			}
-			tab.Children(func() { ui.Text(c, label).SingleLine() })
+			focusRing(tab, k, r)
 			dimmed(tab)
+			nodes = append(nodes, tab)
+			tab.Children(func() { ui.Text(it.Label).Style(style.SingleLine(true)) })
 		}
 	})
-	if len(labels) == 0 || !active.Valid() {
-		return tabs
-	}
-	reduce := c.Preferences().ReduceMotion
-	slide := func(r ui.Rect) ui.Rect {
-		b := active.LayoutBounds()
-		x := list.Animate("ind-x", b.X-r.X, tabsSlide)
-		w := list.Animate("ind-w", b.W, tabsSlide)
-		if reduce {
-			x, w = b.X-r.X, b.W
+	progress := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut})
+	from := selected.Peek()
+	c := ui.Current()
+	ui.Watch(selected.Get, func(next, previous int) {
+		from = previous
+		if next != previous && !c.Preferences().ReduceMotion {
+			progress.Jump(0)
+			progress.Set(1)
 		}
-		return ui.Rect{X: r.X + x, Y: b.Y, W: w, H: b.H}
-	}
-	if segmented {
-		rad := float32(6)
-		if sm {
-			rad = 4
+		list.Repaint()
+	})
+	ui.Effect(func() { _ = progress.Get(); list.Repaint() })
+	r0 := r
+	paint := func(p *ui.Painter, r ui.Rect) {
+		i := selected.Peek()
+		if i < 0 || i >= len(nodes) {
+			return
 		}
-		base, line, drop := k.Base, k.Line, k.ShadowDrop
-		list.Draw(func(p *ui.Painter, r ui.Rect) {
-			pill := slide(r)
-			p.Shadow(pill, rad, 0, 1, 3, 0, drop)
-			p.Shadow(pill, rad, 0, 0, 0, 1, line)
-			p.Fill(pill, base, rad)
-		})
+		box := nodes[i].LayoutBounds()
+		if from >= 0 && from < len(nodes) {
+			prev, amt := nodes[from].LayoutBounds(), progress.Peek()
+			box.X = prev.X + (box.X-prev.X)*amt
+			box.W = prev.W + (box.W-prev.W)*amt
+		}
+		if box.W <= 0 {
+			return
+		}
+		if o.Variant == TabsSegmented {
+			p.Shadow(box, r0, 0, 1, 3, 0, k.ShadowDrop)
+			p.Shadow(box, r0, 0, 0, 0, 1, k.Line)
+			p.Fill(box, k.Base, r0)
+		} else {
+			p.Fill(ui.Rect{X: box.X, Y: r.Y + r.H - 2, W: box.W, H: 2}, k.Brand, 0)
+		}
+	}
+	if o.Variant == TabsSegmented {
+		list.Draw(paint)
 	} else {
-		brand := k.Brand
-		list.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			s := slide(r)
-			p.Fill(ui.Rect{X: s.X, Y: r.Y + r.H - 2, W: s.W, H: 2}, brand, 0)
-		})
+		list.DrawOver(paint)
 	}
 	return tabs
 }

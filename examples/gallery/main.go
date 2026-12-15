@@ -21,13 +21,17 @@ func main() {
 	if *lang == "zh" {
 		kumo.Strings = kumo.StringsZhHans
 	}
+	g := newGallery()
+	g.setAppearance = func(i int) {
+		mygo.Theme.SetSource([]mygo.ThemeSource{mygo.ThemeSystem, mygo.ThemeLight, mygo.ThemeDark}[i])
+	}
 	switch *appearance {
 	case "light":
-		mygo.Theme.SetSource(mygo.ThemeLight)
+		g.appear.Set(1)
 	case "dark":
-		mygo.Theme.SetSource(mygo.ThemeDark)
+		g.appear.Set(2)
 	}
-	g := newGallery()
+	g.setAppearance(g.appear.Peek())
 	mygo.App.WhenReady(func() {
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "kumo-mygo",

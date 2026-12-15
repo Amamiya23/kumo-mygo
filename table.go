@@ -1,6 +1,9 @@
 package kumo
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // TableColumn describes a column of a Table.
 type TableColumn struct {
@@ -11,7 +14,7 @@ type TableColumn struct {
 	Width, Grow float32
 	// Align places the column's cells: ui.Start (the default), ui.Center
 	// or ui.End, as numbers are.
-	Align ui.Align
+	Align style.Alignment
 }
 
 // TableOptions configures Table.
@@ -23,7 +26,7 @@ type TableOptions struct {
 	CompactHeader bool
 	// Selected, when set, adds a checkbox column: it returns the flag of
 	// row i, which the checkbox toggles; the header's checks them all.
-	Selected func(row int) *bool
+	Selected func(row int) *ui.Signal[bool]
 	// OnRowClick, when set, makes rows clickable.
 	OnRowClick func(row int)
 	// Label names the table for assistive technology.
@@ -35,92 +38,108 @@ type TableOptions struct {
 // as the pointer rests on them or as they are selected. cell builds the
 // content of a row's column, as a Text or a Badge.
 //
-//	kumo.Table(c, cols, len(app.workers), func(r, col int) {
+//	kumo.Table(cols, len(app.workers), func(r, col int) {
 //		w := app.workers[r]
 //		switch col {
-//		case 0: kumo.Text(c, w.Name)
-//		case 1: kumo.Badge(c, w.Status, kumo.BadgeOptions{Variant: kumo.BadgeSuccess})
+//		case 0: kumo.Text(w.Name)
+//		case 1: kumo.Badge(w.Status, kumo.BadgeOptions{Variant: kumo.BadgeSuccess})
 //		}
 //	}, kumo.TableOptions{Striped: true})
-func Table(c *ui.Context, columns []TableColumn, rows int, cell func(row, col int), opts ...TableOptions) ui.Element {
+func Table(columns []TableColumn, rows int, cell func(row, col int), opts ...TableOptions) ui.Element {
 	o := first(opts)
-	k := tok(c)
-	t := ui.Column(c).FillWidth().Background(k.Base).Role(ui.RoleTable).FontSize(k.TextBase).TextColor(k.TextDefault)
+	k := tok()
+	t := ui.Column().Style(style.Width(style.Fill), style.Background(k.Base), style.FontSize(k.TextBase), style.TextColor(k.TextDefault)).Role(ui.RoleTable)
 	if o.Label != "" {
 		t.Label(o.Label)
 	}
 	place := func(e ui.Element, col TableColumn) ui.Element {
 		if col.Width > 0 {
-			e.Width(col.Width).Shrink(0)
+			e.Style(style.Width(col.Width)).Style(style.NoShrink(true))
 		} else {
 			g := col.Grow
 			if g <= 0 {
 				g = 1
 			}
-			e.Grow(g).Basis(0).MinWidth(0)
+			e.Style(style.Grow(g)).Style(style.Basis(0)).Style(style.MinWidth(0))
 		}
-		return e.Justify(col.Align)
+		return e.Style(style.Justify(col.Align))
 	}
 	t.Children(func() {
-		head := ui.Row(c).AlignItems(ui.Center).Role(ui.RoleRow).BorderWidth(0, 0, 1, 0).BorderColor(k.Fill)
+		head := ui.Row().Style(style.Align(style.Center), style.BorderColor(k.Fill), style.BorderWidth(0, 0, 1, 0)).Role(ui.RoleRow)
 		py := float32(12)
 		if o.CompactHeader {
-			head.Background(k.Elevated).FontSize(k.TextXS).TextColor(k.TextStrong)
+			head.Style(style.Background(k.Elevated)).Style(style.FontSize(k.TextXS)).Style(style.TextColor(k.TextStrong))
 			py = 8
 		} else {
-			head.Background(k.Base).FontWeight(600)
+			head.Style(style.Background(k.Base)).Style(style.FontWeight(600))
 		}
 		head.Children(func() {
 			if o.Selected != nil {
-				all := rows > 0
-				some := false
-				for i := 0; i < rows; i++ {
-					if *o.Selected(i) {
-						some = true
-					} else {
-						all = false
-					}
-				}
-				ui.Row(c).Padding(py, 12).Shrink(0).Role(ui.RoleColumnHeader).Children(func() {
-					v := all
-					if Checkbox(c, &v, "", CheckboxOptions{Indeterminate: some && !all}).Label("Select all").Changed() {
-						for i := 0; i < rows; i++ {
-							*o.Selected(i) = v
+				ui.Row().Style(style.Padding(py, 12), style.NoShrink(true)).Role(ui.RoleColumnHeader).Children(func() {
+					all := func() bool {
+						if rows == 0 {
+							return false
 						}
+						for i := 0; i < rows; i++ {
+							if !o.Selected(i).Get() {
+								return false
+							}
+						}
+						return true
 					}
+					some := func() bool {
+						for i := 0; i < rows; i++ {
+							if o.Selected(i).Get() {
+								return true
+							}
+						}
+						return false
+					}
+					btn := ui.ButtonBase().Role(ui.RoleCheckBox).Label("Select all").Checked(all).AccessMixed(func() bool { return some() && !all() })
+					btn.Children(func() {
+						ui.Box().Style(style.Width(16), style.Height(16), style.Radius(4), style.BorderWidth(1), style.BorderColor(k.Line)).Children(func() {
+							ui.Show(all, func() { ui.Text("✓") }, func() { ui.Show(some, func() { ui.Text("−") }) })
+						})
+					})
+					btn.OnClick(func() {
+						v := !all()
+						for i := 0; i < rows; i++ {
+							o.Selected(i).Set(v)
+						}
+					})
 				})
 			}
 			for _, col := range columns {
-				place(ui.Row(c).Padding(py, 12).Role(ui.RoleColumnHeader), col).Children(func() {
-					ui.Text(c, col.Header).SingleLine()
+				place(ui.Row().Style(style.Padding(py, 12)).Role(ui.RoleColumnHeader), col).Children(func() {
+					ui.Text(col.Header).Style(style.SingleLine(true))
 				})
 			}
 		})
 		for r := 0; r < rows; r++ {
-			row := ui.Row(c.Key(r)).AlignItems(ui.Center).Role(ui.RoleRow).BorderWidth(0, 0, 1, 0).BorderColor(k.Hairline)
-			selected := o.Selected != nil && *o.Selected(r)
-			switch {
-			case selected:
-				row.Background(k.Tint)
-			case o.OnRowClick != nil && row.Hovered():
-				row.Background(k.Tint)
-			case o.Striped && r%2 == 1:
-				row.Background(k.Elevated)
+			row := ui.Row().Key(r).Style(style.Align(style.Center), style.BorderColor(k.Hairline), style.BorderWidth(0, 0, 1, 0)).Role(ui.RoleRow)
+			if o.Striped && r%2 == 1 {
+				row.Style(style.Background(k.Elevated))
+			}
+			if o.Selected != nil {
+				row.Style(style.When(o.Selected(r), style.Background(k.Tint)))
 			}
 			if o.OnRowClick != nil {
-				row.Cursor(ui.CursorPointer)
-				if row.Clicked() {
+				row.Style(style.Hover(style.Background(k.Tint)))
+			}
+			if o.OnRowClick != nil {
+				row.Style(style.Cursor(style.CursorPointer))
+				row.OnClick(func() {
 					o.OnRowClick(r)
-				}
+				})
 			}
 			row.Children(func() {
 				if o.Selected != nil {
-					ui.Row(c).Padding(12).Shrink(0).Role(ui.RoleCell).Children(func() {
-						Checkbox(c, o.Selected(r), "").Label("Select row")
+					ui.Row().Style(style.Padding(12), style.NoShrink(true)).Role(ui.RoleCell).Children(func() {
+						Checkbox(o.Selected(r), "").Label("Select row")
 					})
 				}
 				for i, col := range columns {
-					place(ui.Row(c).Padding(12).AlignItems(ui.Center).Gap(8).Role(ui.RoleCell), col).Children(func() {
+					place(ui.Row().Style(style.Padding(12), style.Align(style.Center), style.Gap(8)).Role(ui.RoleCell), col).Children(func() {
 						cell(r, i)
 					})
 				}

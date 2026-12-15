@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,24 +20,27 @@ const (
 // in color, or in the subtle text color when color is zero. Assistive
 // technology sees a progress indicator named Strings.Loading; rename it with
 // Label.
-func Loader(c *ui.Context, size float32, color ...ui.Color) ui.Element {
+func Loader(size float32, color ...style.Color) ui.Element {
+	c := ui.Current()
 	if size <= 0 {
 		size = LoaderBase
 	}
-	k := tok(c)
+	k := tok()
 	col := k.TextSubtle
 	if len(color) > 0 && color[0].A != 0 {
 		col = color[0]
 	}
-	e := ui.Box(c).Size(size, size).Shrink(0).Role(ui.RoleProgress).Label(Strings.Loading)
-	if c.Preferences().ReduceMotion {
+	e := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Role(ui.RoleProgress).Label(Strings.Loading)
+	if ui.Untrack(func() bool { return c.Preferences().ReduceMotion }) {
 		// A still quarter arc says "busy" without moving.
 		e.Draw(func(p *ui.Painter, r ui.Rect) { paintLoader(p, r, col, 0.125, 0.25, 0) })
 		return e
 	}
-	turn := e.Loop("turn", 2*time.Second, ui.Linear)
-	phase := e.Loop("dash", 1500*time.Millisecond, ui.Linear)
+	turn := ui.Loop(2*time.Second, ui.Linear)
+	phase := ui.Loop(1500*time.Millisecond, ui.Linear)
+	ui.Effect(func() { _ = turn.Get(); _ = phase.Get(); e.Repaint() })
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
+		phase := phase.Peek()
 		// SVG's animate: the dash grows 0→42 of 150 over the first half,
 		// and its offset goes 0→-16→-59 (of a 59.7 circumference).
 		var dash, offset float32
@@ -47,14 +51,14 @@ func Loader(c *ui.Context, size float32, color ...ui.Color) ui.Element {
 			dash = 42
 			offset = -16 - 43*(phase-0.5)*2
 		}
-		paintLoader(p, r, col, turn, dash/59.69, -offset/59.69)
+		paintLoader(p, r, col, turn.Peek(), dash/59.69, -offset/59.69)
 	})
 	return e
 }
 
 // paintLoader draws the faint ring and an arc of length frac (of the
 // circle) starting start of the way around, turned by turn.
-func paintLoader(p *ui.Painter, r ui.Rect, col ui.Color, turn, frac, start float32) {
+func paintLoader(p *ui.Painter, r ui.Rect, col style.Color, turn, frac, start float32) {
 	s := min(r.W, r.H) / 24
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	rad := 9.5 * s

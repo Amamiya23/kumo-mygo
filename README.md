@@ -15,28 +15,24 @@ import (
 	"github.com/amigoer/kumo-mygo/theme"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
-type app struct{ name string }
-
-func (a *app) view(c *ui.Context) {
-	theme.Apply(c) // 根视图第一行：安装 Kumo 主题，跟随系统明暗
-	kumo.Toaster(c)
-	ui.Column(c).Fill().Padding(32).Gap(16).Background(theme.Of(c).Canvas).Children(func() {
-		kumo.Input(c, &a.name, kumo.InputOptions{
-			FieldOptions: kumo.FieldOptions{Label: "Worker 名称"},
-			Placeholder:  "my-worker",
-		})
-		if kumo.Button(c, "部署", kumo.ButtonOptions{Variant: kumo.ButtonPrimary, Icon: phosphor.Rocket}).Clicked() {
-			kumo.Notify(c, "部署成功", a.name, kumo.ToastSuccess)
-		}
-	})
-}
-
 func main() {
-	a := &app{}
+	name := ui.NewSignal("")
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{Title: "Hello Kumo", Width: 480, Height: 320, Content: ui.View(a.view)})
+		mygo.NewWindow(mygo.WindowOptions{Title: "Hello Kumo", Width: 480, Height: 320, Content: ui.View(func() {
+			theme.Apply()
+			theme.Follow(func() {
+				kumo.Toaster()
+				ui.Column().Style(s.Width(s.Fill), s.Padding(32), s.Gap(16)).Children(func() {
+					kumo.Input(name, kumo.InputOptions{FieldOptions: kumo.FieldOptions{Label: "Worker 名称"}, Placeholder: "my-worker"})
+					kumo.Button("部署", kumo.ButtonOptions{Variant: kumo.ButtonPrimary, Icon: phosphor.Rocket}).OnClick(func() {
+						kumo.Notify("部署成功", name.Peek(), kumo.ToastSuccess)
+					})
+				})
+			})
+		})})
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
@@ -46,13 +42,9 @@ func main() {
 
 ## 安装
 
-需要 Go 1.27.3+（MyGo 的要求）。
+需要 Go 1.27.3+。本分支已适配 [MyGo v1.0.0-beta.13](https://github.com/egoist/mygo/releases/tag/v1.0.0-beta.13) 和 [Cloudflare Kumo 2.21.0](https://github.com/cloudflare/kumo/releases/tag/@cloudflare/kumo@2.21.0)，Kumo 用作原生组件的设计参考，不引入 npm 或浏览器依赖。
 
-```sh
-go get github.com/amigoer/kumo-mygo@latest
-```
-
-导入路径是 `github.com/amigoer/kumo-mygo`，代码里的包名是 `kumo`（Go 包名不能带连字符），所以照常写 `kumo.Button(...)`。
+导入路径仍为 `github.com/amigoer/kumo-mygo`；包名仍为 `kumo`。试用 fork 分支时可克隆本仓库，在调用项目中用本地 `replace` 指向检出的目录，不必改应用的导入路径。旧 MyGo 0.x 调用方需要迁移：去掉组件的 `c` 参数、把可变值换成 `ui.Signal`，并将 `Clicked()/Changed()` 改为 `OnClick/OnChange` 或观察信号。详见 [兼容说明](KUMO_COMPATIBILITY.md)。
 
 运行组件画廊：
 
@@ -90,7 +82,7 @@ go tool mygo build                       # 打包 .app / 安装包（读取 mygo
 | Switch | `Switch` | sm/base/lg，蓝色与 neutral 两种 |
 | Select | `Select` | 分组、图标、描述、占位符 |
 | Slider | `Slider` | Kumo 的凹槽轨道 + 浮起填充 + 数值气泡 |
-| Tabs | `Tabs` | segmented（默认）与 underline，指示器滑动动画 |
+| Tabs | `Tabs` / `TabsItems` | segmented（默认）与 underline、指示器滑动、禁用单个标签 |
 | Dialog | `Dialog` | sm/base/lg/自定义宽度，Alert 模式 |
 | Popover | `Popover` | 标题、描述，四个方向 |
 | DropdownMenu | `DropdownMenu` | 图标、快捷键、勾选项、危险项、分组标题、分隔线，方向键导航 |
@@ -115,18 +107,18 @@ go tool mygo build                       # 打包 .app / 安装包（读取 mygo
 ## 设计约定
 
 - **语义 token，不写死颜色。** 组件只读 `theme.Of(c)` 里的 `Base`、`Line`、`Tint`、`Brand`、`TextSubtle`……，与 Kumo 的 `bg-kumo-base`、`ring-kumo-line` 一一对应（去掉 `kumo-` 前缀）。取值是 Kumo CSS 实际解析出来的 oklch 值，通过 `ui.Oklch` 保留广色域。
-- **明暗自动切换。** `theme.Of` 按帧的 `Dark` 选 token，并像 MyGo 一样跟随系统的“增强对比度”和文字缩放。
+- **明暗自动切换。** `theme.Apply()` 安装明暗主题；`theme.Follow(build)` 在外观、增强对比度或文字缩放变化时重建 Kumo 子树。把应用状态的信号放在该子树外。
 - **Options 结构体 = Kumo 的 props。** 零值就是 Kumo 的默认值（如 `ButtonSecondary`、`SizeBase`、`TabsSegmented`）。
-- **状态归应用。** 组件通过指针修改值，用 `Clicked()` / `Changed()` 报告事件，和 MyGo 自带控件一样。
-- **组件返回 `ui.Element`**，所以还能继续链式调整：`kumo.Button(c, "保存").FillWidth()`。
+- **状态归应用。** 组件通过 `ui.Signal` 读写值；用 `OnClick`、`OnChange` 或信号绑定处理后续变化。
+- **组件返回 `ui.Element`**，所以还能继续链式调整：`kumo.Button("保存").Style(s.Width(s.Fill))`。叠层组件自行注册挂载，不返回面板。
 - Kumo 的 Tailwind 环（`ring`）用不占位的外扩阴影实现；聚焦环是 2px 品牌色，与 Kumo 的 `focus-visible:ring-2 ring-kumo-brand` 一致。
 
 ## 定制品牌
 
 ```go
 l, d := theme.Light(), theme.Dark()
-l.Brand, d.Brand = ui.Hex("#7c3aed"), ui.Hex("#8b5cf6")
-l.BrandHover, d.BrandHover = ui.Hex("#6d28d9"), ui.Hex("#7c3aed")
+l.Brand, d.Brand = s.Hex("#7c3aed"), s.Hex("#8b5cf6")
+l.BrandHover, d.BrandHover = s.Hex("#6d28d9"), s.Hex("#7c3aed")
 theme.Use(l, d) // 在创建窗口前调用
 ```
 
@@ -145,7 +137,8 @@ kumo.Strings = kumo.StringsZhHans
 ```sh
 gofmt -l .
 go vet ./...
-go test ./...          # 用 ui.NewTester 无窗口运行视图，明暗两种外观
+go tool mygo vet .
+go test ./...          # 无窗口测试交互和画廊全部页面（明暗两种外观）
 ```
 
 重新生成图标：

@@ -1,6 +1,9 @@
 package kumo
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // Surface creates a card's surface, as Kumo's Surface and a LayerCard
 // without sections: the base fill, rounded 8 DIPs, in a 1px ring of the
@@ -8,11 +11,10 @@ import "github.com/egoist/mygo/ui"
 // it padding and children:
 //
 //	kumo.Surface(c).Padding(16).Gap(8).Children(func() { … })
-func Surface(c *ui.Context) ui.Element {
-	k := tok(c)
-	s := ui.Column(c).Radius(8).Background(k.Base).Clip()
-	ring(s, 1, k.Line)
-	shadowXS(s)
+func Surface() ui.Element {
+	k := tok()
+	s := ui.Column().Style(style.Radius(8), style.Background(k.Base), style.Overflow(style.Clip))
+	s.Style(style.Shadow(style.BoxShadow{Spread: 1, Color: k.Line}, style.BoxShadow{Y: 1, Blur: 2, Color: k.ShadowDrop}))
 	return s
 }
 
@@ -31,9 +33,9 @@ type LayerCardOptions struct {
 // title and actions over a base panel that body fills, each in its own
 // ring, as LayerCard with its Secondary and Primary sections. It returns
 // the body's panel, a column of children 8 DIPs apart padded 16.
-func LayerCard(c *ui.Context, o LayerCardOptions, body func()) ui.Element {
-	k := tok(c)
-	root := ui.Column(c).FillWidth().Radius(8).Background(k.Elevated).Clip().FontSize(k.TextBase)
+func LayerCard(o LayerCardOptions, body func()) ui.Element {
+	k := tok()
+	root := ui.Column().Style(style.Width(style.Fill), style.Radius(8), style.Background(k.Elevated), style.Overflow(style.Clip), style.FontSize(k.TextBase))
 	ring(root, 1, k.Hairline)
 	if o.Title != "" {
 		root.Role(ui.RoleGroup).Label(o.Title)
@@ -41,18 +43,17 @@ func LayerCard(c *ui.Context, o LayerCardOptions, body func()) ui.Element {
 	var panel ui.Element
 	root.Children(func() {
 		if o.Title != "" || o.Actions != nil {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(8, 16).MinHeight(36).
-				FontWeight(500).TextColor(k.TextSubtle).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(8, 16), style.MinHeight(36), style.FontWeight(500), style.TextColor(k.TextSubtle)).Children(func() {
 				if o.Icon != nil {
-					icon(c, o.Icon, 16)
+					icon(o.Icon, 16)
 				}
-				ui.Text(c, o.Title).SingleLine().Grow(1)
+				ui.Text(o.Title).Style(style.SingleLine(true), style.Grow(1))
 				if o.Actions != nil {
-					ui.Row(c).Gap(4).AlignItems(ui.Center).FontWeight(400).Children(o.Actions)
+					ui.Row().Style(style.Gap(4), style.Align(style.Center), style.FontWeight(400)).Children(o.Actions)
 				}
 			})
 		}
-		panel = ui.Column(c).Gap(8).Padding(16, 12, 16, 16).Radius(8).Background(k.Base).TextColor(k.TextDefault)
+		panel = ui.Column().Style(style.Gap(8), style.Padding(16, 12, 16, 16), style.Radius(8), style.Background(k.Base), style.TextColor(k.TextDefault))
 		ring(panel, 1, k.Fill)
 		if body != nil {
 			panel.Children(body)
